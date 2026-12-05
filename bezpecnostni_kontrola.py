@@ -27,6 +27,8 @@ The rules, in order:
 - server code imports only files of the repository itself (no absolute
   path, drive letter, file: URL or "../" out of it) — the bundler reads
   whatever a specifier names;
+- server code calls only names it declares or imports (or a JS/Workers
+  global) — an undeclared one is a ReferenceError the first time it runs;
 - web/_headers carries the Content-Security-Policy (memory template);
 - reports leave only encrypted (through schranka_sifra.js).
 
@@ -64,6 +66,13 @@ VEREJNA_API_SABLONY = {"functions/api/prihlaseni.js", "functions/api/overeni.js"
                        # Vyzkoušet ukázku (module play, SimteGen): a throwaway
                        # demo account — the reviewer and the visitor have none.
                        "functions/api/ukazka.js",
+                       # The AI gateway's relay (module ai, SimteGen): the mini PC's
+                       # signed order passes through unchanged — the gateway
+                       # verifies the signature; nothing is stored here.
+                       "functions/api/ai-stav.js",
+                       # How AI features are used (module ai): counts only,
+                       # signed by the answer key like provoz.js; it reads.
+                       "functions/api/ai/souhrn.js",
                        # Where customers come from: wraps /api/* after the
                        # product's own handler, never answers by itself.
                        "functions/api/_middleware.js"}
@@ -94,7 +103,15 @@ _STRAZ = re.compile(r"!\s*(?:context\.)?(?:data\.)?uzivatel\b|vyzadujUzivatele\s
 # the subscription-orders table is set only by the payment workflow). The
 # other rules cannot tell a write here from any customer data: it is
 # filtered by the caller's own uzivatel_id, and yet it is not his to set.
-CHRANENE_TABULKY = {"predplatne", "platby", "relace", "prihlasovaci_odkazy", "uzivatele"}
+CHRANENE_TABULKY = {"predplatne", "platby", "relace", "prihlasovaci_odkazy", "uzivatele",
+                    # The AI module's: whether the account switched AI on,
+                    # how much credit it used, how a feature is used. A
+                    # product that counts credits itself bypasses the
+                    # module's rules (build 23, 3. 12. 2026: a reservation in
+                    # the product's middleware let grace-period accounts and
+                    # parallel requests through). Who may use AI is the
+                    # product's: context.data.ai_smi = false.
+                    "ai_ucty", "ai_kredity", "ai_pouziti"}
 
 # The template's files that do write them — and only these tables there.
 # The login and logout endpoints are seeded once and stay product files,
@@ -109,6 +126,8 @@ CHRANENE_SMI = {
     # Module play (SimteGen): the demo account and the Play purchases.
     "functions/api/ukazka.js": {"uzivatele", "relace", "predplatne"},
     "play_nakupy.js": {"predplatne", "platby"},
+    # Module ai (SimteGen): the only writer of its tables.
+    "ai.js": {"ai_ucty", "ai_kredity", "ai_pouziti"},
 }
 
 # A justified exception to the uzivatel_id rule, written right at the query
@@ -962,11 +981,12 @@ def _soubor_importu(root: Path, rel: str, spec: str) -> Path | None:
     return None
 
 
-def _zkontroluj_importy(root: Path) -> list[str]:
+def _zkontroluj_importy(root: Path, balik: set[Path] | None = None) -> list[str]:
     """Only what reaches the bundle: functions/ (and web/_worker.js) and
     every repository file they import, transitively. A script in the
     repository that nothing there imports (a test run by hand with Node) is
-    never uploaded, so it is not this check's business."""
+    never uploaded, so it is not this check's business. `balik`, when
+    given, receives those files — the name check reads the same set."""
     chyby: list[str] = []
     balicky = _balicky(root)
     fronta = _vstupy_balicku(root)
@@ -1020,6 +1040,104 @@ def _zkontroluj_importy(root: Path) -> list[str]:
                 nalez(m.start(), duvod, spec)
             else:
                 dalsi(spec)
+    if balik is not None:
+        balik |= videno
+    return chyby
+
+
+# --- Names a server file calls ---------------------------------------------
+# A call to a name the file never declared nor imported is a ReferenceError
+# that no bundler, syntax check or test without that path ever reports: it
+# fires only when the line runs. Inside a try/catch that fails closed it
+# looks like a working limit — the AI relay of a live product answered every
+# signed order with 429 for exactly this (a helper used, never imported).
+# The rule is deliberately narrow so it can block: only calls of a bare name
+# (not obj.name()), and a name counts as declared when it appears anywhere
+# in the file in a binding position — scope is ignored, which can only hide
+# a fault, never invent one.
+
+_GLOBALNI = frozenset("""
+Array ArrayBuffer AggregateError AbortController AbortSignal Atomics BigInt BigInt64Array BigUint64Array
+Blob Boolean Buffer CompressionStream CustomEvent DataView Date DecompressionStream DOMException Error
+EvalError Event EventTarget File FinalizationRegistry Float32Array Float64Array FormData Function
+Headers HTMLRewriter Int8Array Int16Array Int32Array Map Number Object Promise Proxy RangeError
+ReadableStream ReferenceError Reflect RegExp Request Response Set String Symbol SyntaxError
+TextDecoder TextEncoder TransformStream TypeError URIError URL URLSearchParams Uint8Array
+Uint8ClampedArray Uint16Array Uint32Array WeakMap WeakRef WeakSet WebSocket WebSocketPair
+WritableStream atob btoa clearInterval clearTimeout decodeURI decodeURIComponent encodeURI
+encodeURIComponent escape eval fetch isFinite isNaN parseFloat parseInt queueMicrotask
+setInterval setTimeout structuredClone unescape
+""".split())
+# Words a "(" can follow without being a call of a name.
+_NE_VOLANI = frozenset("""
+if for while switch catch with return typeof void delete await yield function import super new in of
+case throw async else do instanceof export class extends static get set constructor
+""".split())
+_JMENO = r"[A-Za-z_$][\w$]*"
+_VOLANI_JMENA = re.compile(rf"(?<![\w$.])({_JMENO})\s*\(")
+_DEKLARACE = re.compile(rf"\b(?:function\s*\*?|class)\s+({_JMENO})")
+_PROMENNA = re.compile(r"\b(?:const|let|var)\s+")
+# No quote or "(" before `from`: `import "x"` and import(…) bind nothing, and
+# a lazy match from them would run on to some later `from` and swallow code.
+_IMPORTY = re.compile(r"\bimport\s+([^;\"'`(]*?)\s*\bfrom\b")
+_SIPKA_JEDNA = re.compile(rf"(?<![\w$.])({_JMENO})\s*=>")
+_PRIRAZENI = re.compile(rf"(?<![\w$.])({_JMENO})\s*=(?![=>])")
+_ZA_JMENEM = re.compile(rf"(?<![\w$.])({_JMENO})(?!\s*[\w$(:])")
+
+
+def _jmena_v(usek: str) -> set[str]:
+    """Identifiers of a binding pattern or parameter list: each one not
+    followed by ':' (an object key) or '(' (a call in a default value)."""
+    return {m.group(1) for m in _ZA_JMENEM.finditer(usek)}
+
+
+def _deklarovana(maska: str) -> set[str]:
+    jmena = {m.group(1) for m in _DEKLARACE.finditer(maska)}
+    for m in _IMPORTY.finditer(maska):
+        cast = re.sub(rf"\b{_JMENO}\s+as\b", " ", m.group(1))  # `a as b` binds b
+        jmena |= _jmena_v(cast.replace("*", " "))
+    for m in _PROMENNA.finditer(maska):
+        i = m.end()
+        if i < len(maska) and maska[i] in "{[":
+            jmena |= _jmena_v(maska[i:_par(maska, i)])
+        else:
+            n = re.match(_JMENO, maska[i:])
+            if n:
+                jmena.add(n.group(0))
+    jmena |= {m.group(1) for m in _SIPKA_JEDNA.finditer(maska)}
+    # `const a = 1, b = …` — the second declarator, and any other assignment.
+    jmena |= {m.group(1) for m in _PRIRAZENI.finditer(maska)}
+    # Parameter lists: "( … )" followed by "=>" or "{" — a function, a method,
+    # catch (e). An if/for/while head matches too; that only binds more.
+    for m in re.finditer(r"\(", maska):
+        konec = _par(maska, m.start())
+        za = maska[konec:konec + 40].lstrip()
+        if za.startswith("=>") or za.startswith("{"):
+            jmena |= _jmena_v(maska[m.start() + 1:konec - 1])
+    return jmena
+
+
+def _nedeklarovana_volani(maska: str) -> list[tuple[int, str]]:
+    znama = _deklarovana(maska) | _GLOBALNI | _NE_VOLANI
+    out = []
+    for m in _VOLANI_JMENA.finditer(maska):
+        jmeno = m.group(1)
+        if jmeno in znama:
+            continue
+        konec = _par(maska, m.end() - 1)
+        if maska[konec:konec + 20].lstrip().startswith("{"):
+            continue  # a method definition — name(params) { … }
+        out.append((m.start(1), jmeno))
+    return out
+
+
+def _zkontroluj_jmena(root: Path, soubory: set[Path]) -> list[str]:
+    chyby: list[str] = []
+    for path in sorted(soubory):
+        text = path.read_text(encoding="utf-8", errors="replace")
+        for pozice, jmeno in _nedeklarovana_volani(_maska(text)):
+            chyby.append(f"{_rel(root, path)}:{_radek(text, pozice)}: volání {jmeno}() — jméno není v souboru "
+                         "deklarované ani importované; spadne až za běhu (ReferenceError).")
     return chyby
 
 
@@ -1056,6 +1174,46 @@ def _zkontroluj_tajemstvi(root: Path) -> list[str]:
     return chyby
 
 
+# AI only through the firm's AI gateway (SimteGen's AI module: ai.js →
+# service binding). A product that reaches a model provider itself would
+# need a key in the product (stealable from a public repo or a leaked
+# secret), would bypass the caps, the output schema and the EU-only choice
+# of providers, and would send customers' text somewhere the privacy policy
+# does not name. So any provider address, SDK or the Workers AI binding in
+# product code is a finding, declared in the manifest or not. Built from
+# pieces so this file does not trip its own scan.
+_AI_MIMO_BRANU = [
+    ("adresa poskytovatele AI", re.compile(r"(?i)\b(?:" + "|".join([
+        r"api\.anthrop" + r"ic\.com", r"bedrock" + r"(?:-runtime|-agent-runtime)?\.[a-z0-9-]+\.amazonaws\.com",
+        r"api\.mist" + r"ral\.ai", r"api\.open" + r"ai\.com", r"[a-z0-9-]+\.open" + r"ai\.azure\.com",
+        r"generativelanguage" + r"\.googleapis\.com", r"[a-z0-9-]*-?aiplatform" + r"\.googleapis\.com",
+        r"api\.coh" + r"ere\.(?:ai|com)", r"api\.gr" + r"oq\.com", r"open" + r"router\.ai",
+        r"api\.toget" + r"her\.(?:xyz|ai)", r"api\.deep" + r"seek\.com", r"api\.x" + r"\.ai",
+        r"api\.perplex" + r"ity\.ai", r"(?:api-inference|router)\.hugging" + r"face\.co",
+        r"gateway\.ai\.cloud" + r"flare\.com", r"api\.repli" + r"cate\.com"]) + r")")),
+    ("knihovna poskytovatele AI", re.compile(
+        r"""(?:from\s*|require\s*\(\s*|import\s*\(\s*|["'])(?:@anthrop""" + r"""ic-ai/|@mist""" + r"""ralai/|@google/(?:generative-ai|gen""" + r"""ai)\b|open""" + r"""ai["'/])""")),
+    ("Workers AI", re.compile(r"\benv\s*\.\s*AI\s*\.\s*run\s*\(|^\s*\[\s*ai\s*\]\s*$|[\"']@c" + r"f/[a-z0-9-]+/", re.M)),
+]
+_AI_PRIPONY = {".js", ".mjs", ".cjs", ".ts", ".html", ".htm", ".toml", ".sablona", ".json"}
+
+
+def _zkontroluj_ai(root: Path) -> list[str]:
+    chyby: list[str] = []
+    for path in sorted(root.rglob("*")):
+        if not path.is_file() or path.suffix.lower() not in _AI_PRIPONY:
+            continue
+        if set(path.relative_to(root).parts) & _PRESKOCIT_ADRESARE or path.name == Path(__file__).name:
+            continue
+        text = path.read_text(encoding="utf-8", errors="replace")
+        for nazev, vzor in _AI_MIMO_BRANU:
+            m = vzor.search(text)
+            if m:
+                chyby.append(f"{_rel(root, path)}:{_radek(text, m.start())}: {nazev} — AI smí produkt volat jen "
+                             "přes AI bránu firmy (SimteGen.ai, modul AI), nikdy poskytovatele napřímo.")
+    return chyby
+
+
 def zkontroluj_vse(root: Path | None = None, manifest: dict | None = None,
                   preskocit: set[Path] | None = None) -> tuple[list[str], list[str]]:
     """(chyby, upozornění). Upozornění = every honoured mimo-uzivatele
@@ -1067,9 +1225,12 @@ def zkontroluj_vse(root: Path | None = None, manifest: dict | None = None,
         manifest = json.loads(cesta.read_text(encoding="utf-8")) if cesta.exists() else {}
     preskocit = {Path(p).resolve() for p in (preskocit or set())}
     sql_chyby, vyjimky = _zkontroluj_sql(root)
+    balik: set[Path] = set()
+    importy = _zkontroluj_importy(root, balik)
     chyby = (_zkontroluj_pristup(root, manifest) + sql_chyby
              + _zkontroluj_web(root, preskocit) + _zkontroluj_hlavicky(root)
-             + _zkontroluj_hlaseni(root) + _zkontroluj_tajemstvi(root) + _zkontroluj_importy(root))
+             + _zkontroluj_hlaseni(root) + _zkontroluj_tajemstvi(root) + importy
+             + _zkontroluj_jmena(root, balik) + _zkontroluj_ai(root))
     upozorneni = ([f"výjimky z filtru uzivatel_id (mimo-uzivatele): {len(vyjimky)}"] + vyjimky) if vyjimky else []
     return chyby, upozorneni
 
