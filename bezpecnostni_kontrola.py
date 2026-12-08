@@ -1197,6 +1197,23 @@ _AI_MIMO_BRANU = [
 ]
 _AI_PRIPONY = {".js", ".mjs", ".cjs", ".ts", ".html", ".htm", ".toml", ".sablona", ".json"}
 
+# The gateway itself is reachable from any server file: the binding and the
+# product's key are in env of every function. Only the AI module's own files
+# may touch them — the module is where consent B0, notices B/B2, credits,
+# roles and the uses from web/ai-funkce.json are enforced; a call from
+# anywhere else would skip all of that, and a use name the evaluation never
+# saw would run on the gateway's default models. The build restores these
+# files from the module after the builder's run, so they are the module's
+# copy. A computed name (env[…], Object.values(env)) would hide the binding
+# from the name check, and no product needs one, so that is a finding too.
+_AI_MODUL_SOUBORY = {"ai.js", "functions/api/ai-stav.js"}
+_AI_BRANA_MIMO_MODUL = [
+    ("AI brána mimo modul AI", re.compile(r"\bAI_BRANA\b|\bAI_KLIC\b|ai-brana")),
+    ("env s vypočítaným jménem", re.compile(
+        r"\benv\s*\[|\b(?:Object\s*\.\s*(?:values|entries|keys|assign|getOwnPropertyNames)|"
+        r"Reflect\s*\.\s*(?:get|ownKeys))\s*\(\s*(?:context\s*\.\s*)?env\b")),
+]
+
 
 def _zkontroluj_ai(root: Path) -> list[str]:
     chyby: list[str] = []
@@ -1211,6 +1228,13 @@ def _zkontroluj_ai(root: Path) -> list[str]:
             if m:
                 chyby.append(f"{_rel(root, path)}:{_radek(text, m.start())}: {nazev} — AI smí produkt volat jen "
                              "přes AI bránu firmy (SimteGen.ai, modul AI), nikdy poskytovatele napřímo.")
+        if path.relative_to(root).as_posix() in _AI_MODUL_SOUBORY:
+            continue
+        for nazev, vzor in _AI_BRANA_MIMO_MODUL:
+            m = vzor.search(text)
+            if m:
+                chyby.append(f"{_rel(root, path)}:{_radek(text, m.start())}: {nazev} — bránu volá jen modul AI "
+                             "(ai.js); stránka používá SimteGen.ai, server /api/ai/*.")
     return chyby
 
 

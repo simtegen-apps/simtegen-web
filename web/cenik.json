@@ -28,6 +28,18 @@
     "cs": "za firmu a měsíc",
     "en": "per company per month"
    }
+  },
+  {
+   "id": "p-4",
+   "ceny": {
+    "CZK": "199",
+    "EUR": "7.90",
+    "USD": "8.90"
+   },
+   "jednotka": {
+    "cs": "za firmu a měsíc",
+    "en": "per company per month"
+   }
   }
  ]
 }
