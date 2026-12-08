@@ -25,6 +25,11 @@
         "nazev": "Kusovník pro truhláře",
         "url": "https://kusovnik.simtegen.com/",
         "popis": "Návrh kuchyní a skříněk u zákazníka v tabletu nebo telefonu a kusovník desek a polic pro nářezové centrum — pro truhláře."
+      },
+      {
+        "nazev": "Gatelog",
+        "url": "https://gatelog.simtegen.com/",
+        "popis": "Servisní kniha vrat a bran pro servisní firmy: evidence vrat, protokol prohlídky, QR štítek na vratech a připomínky ročního servisu klientům."
       }
     ]
   },
