@@ -545,7 +545,8 @@
     produktJazyky = meta ? (meta.getAttribute("content") || "").split(/[\s,]+/).filter(Boolean) : ["cs"];
     var parametr = null;
     try { parametr = new URLSearchParams(location.search).get("jazyk"); } catch (e) { /* old engine */ }
-    jazyk = vyberJazyk(produktJazyky, parametr, nactiVolbu().jazyk, navigator.languages || [navigator.language]);
+    // Web firmy (firemni_web.py): jazyk určuje stránka, ne prohlížeč ani uložená volba.
+    jazyk = doc.documentElement.lang === "en" ? "en" : "cs";
     doc.documentElement.setAttribute("lang", jazyk);
   }
 
