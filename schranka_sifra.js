@@ -6,7 +6,8 @@
 // nikdy neodchází čitelný: zašifruje se veřejným klíčem SimteGenu
 // (schranka_klic.js, zapisuje ho stavba) a issue nese jen nečitelný blok.
 // Rozšifrovat ho umí jen SimteGen na mini PC. Bez klíče text neodchází
-// vůbec — issue jen oznámí, že hlášení existuje.
+// vůbec — issue jen oznámí, že hlášení existuje, a jen když je uložené
+// v aplikaci (id); jinak nevznikne a volající ví, že předané není.
 //
 // RSA-OAEP se SHA-256 přes WebCrypto (Workers i prohlížeč); text se krájí
 // na kusy, které 3072bitový klíč unese (384 − 2·32 − 2 = 318 bajtů).
@@ -101,20 +102,36 @@ async function ucetHlaseni(env, id) {
   }
 }
 
+// The GitHub token this mirror opens issues with. In a product with a
+// database the template's root middleware moves it off its plain name
+// before any handler runs (d1_hranice.js presunTokenSchranky), so that an
+// older order handler a product still runs can no longer put orders into a
+// public issue; the old name is still read where nothing moved it (the
+// static template, the firm's mail worker, a test's stand-in env).
+export function tokenSchranky(env) {
+  const presunuty = env ? env.SCHRANKA_TOKEN_SABLONY : undefined;
+  if (typeof presunuty === "string" && presunuty) return presunuty;
+  return env && env.GITHUB_ISSUES_TOKEN ? env.GITHUB_ISSUES_TOKEN : null;
+}
+
 export async function zrcadliHlaseni(env, nadpis, obsah) {
   // Both come from the deploy workflow (org secret + repository name). A
   // preview deployment has neither, so test reports never reach the firm.
-  if (!env.GITHUB_ISSUES_TOKEN || !env.GITHUB_REPO) return null;
+  const token = tokenSchranky(env);
+  if (!token || !env.GITHUB_REPO) return null;
   try {
     const ucet = obsah && obsah.id ? await ucetHlaseni(env, obsah.id) : null;
     const sifra = await zasifruj(ucet ? { ...obsah, ucet } : obsah);
+    // Without an id the text is stored nowhere: an issue without it would
+    // count as handed over, and the form would thank for a lost report.
+    if (!sifra && !(obsah && obsah.id)) return null;
     const telo = sifra
       ? `Hlášení z aplikace. Text je šifrovaný — číst ho umí jen SimteGen.\n\n${sifra}`
       : "Hlášení z aplikace. Text zůstal jen v aplikaci (produkt ještě nemá klíč schránky).";
     const odpoved = await fetch(`https://api.github.com/repos/${env.GITHUB_REPO}/issues`, {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${env.GITHUB_ISSUES_TOKEN}`,
+        Authorization: `Bearer ${token}`,
         Accept: "application/vnd.github+json",
         "X-GitHub-Api-Version": "2022-11-28",
         "User-Agent": "simtegen-schranka",

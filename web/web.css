@@ -1,10 +1,28 @@
-/* Web firmy SimteGen — rozvržení webové stránky nad návrhovým systémem v3
+/* Web firmy SimteGen — rozvržení webové stránky nad návrhovým systémem v4
  * (styl.css). Zapisuje SimteGen (firemni_web.py), v repu webu se needituje.
  *
  * Proč vlastní soubor: styl.css je stavěný pro aplikace (boční menu, tiché
  * obrazovky); firemní stránka potřebuje horní lištu, sekce přes celou šířku
  * a výkresy jako obrazy. Barvy jen proměnnými ze styl.css — barvy produktů
  * přidává generátor na konec jako --barva-produktu na .p-<kandidát>. */
+
+/* Barva produktu se na webu mění po sekcích (.p-<kandidát>), a odvozené
+   odstíny ze styl.css se počítají tam, kde jsou zapsané — na :root, tedy
+   z barvy firmy. Proto je každá sekce počítá znovu ze své barvy; bez toho
+   by tlačítko a karta v sekci Pneuskladu měly odstín firmy. */
+.w-sekce, .w-hero {
+  --barva-produktu-svetla: color-mix(in srgb, var(--barva-produktu) 10%, var(--barva-list));
+  --barva-produktu-text: color-mix(in srgb, var(--barva-produktu) 70%, var(--barva-inkoust));
+  --barva-akce: var(--barva-produktu);
+  --barva-akce-hover: color-mix(in srgb, var(--barva-produktu) 86%, #000000);
+}
+@media (prefers-color-scheme: dark) {
+  .w-sekce, .w-hero {
+    --barva-produktu-svetla: color-mix(in srgb, var(--barva-produktu) 16%, var(--barva-list));
+    --barva-produktu-text: color-mix(in srgb, var(--barva-produktu) 60%, var(--barva-inkoust));
+    --barva-akce-hover: color-mix(in srgb, var(--barva-produktu) 86%, #ffffff);
+  }
+}
 
 html { scroll-padding-top: 72px; }
 .w-obal { width: 100%; max-width: 72rem; margin: 0 auto; padding: 0 1.25rem; }
@@ -15,12 +33,12 @@ html { scroll-padding-top: 72px; }
 .w-hlava .w-obal { display: flex; align-items: center; gap: 1.5rem; min-height: 64px; }
 .w-znacka { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; min-height: 44px; }
 .w-menu { display: none; gap: 0.25rem; margin-left: auto; }
-.w-menu a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 0.75rem; color: var(--barva-tuzka); text-decoration: none; font-size: 0.9375rem; }
-.w-menu a:hover { color: var(--barva-inkoust); }
+.w-menu a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 0.85rem; border-radius: 22px; color: var(--barva-tuzka); text-decoration: none; font-size: 0.9375rem; transition: background var(--prechod), color var(--prechod); }
+.w-menu a:hover { color: var(--barva-inkoust); background: var(--barva-plocha-2); }
 /* Přepínač jazyka stojí mimo menu: menu se na telefonu schová, jazyk ne. */
 .w-jazyk { margin-left: auto; display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; padding: 0 0.5rem; color: var(--barva-tuzka); font-size: 0.9375rem; }
 .w-jazyk:hover { color: var(--barva-inkoust); }
-.w-nahlasit { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 44px; min-height: 44px; padding: 0 0.5rem; background: none; border: 1px solid var(--barva-linka); color: var(--barva-inkoust); font: inherit; font-size: var(--velikost-4); cursor: pointer; }
+.w-nahlasit { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 44px; min-height: 44px; padding: 0 0.5rem; background: none; border: 1px solid var(--barva-linka); border-radius: var(--radius-maly); color: var(--barva-inkoust); font: inherit; font-size: var(--velikost-4); cursor: pointer; }
 .w-nahlasit-ik { width: 20px; height: 20px; }
 .w-nahlasit-text { display: none; }
 @media (min-width: 900px) {
@@ -33,19 +51,20 @@ html { scroll-padding-top: 72px; }
 /* Typografie stránky. */
 .w-lead { font-size: 1.1875rem; line-height: 1.55; color: var(--barva-tuzka); max-width: 36rem; }
 .w-nadtitul { display: inline-flex; align-items: center; gap: 8px; font-size: var(--velikost-4); font-weight: 500; color: var(--barva-tuzka); }
-.w-nadtitul .ukazatel { display: inline-block; width: 10px; height: 10px; background: var(--barva-produktu); }
-.w-nadpis { font-size: 1.75rem; letter-spacing: -0.035em; margin-bottom: 2rem; }
-.w-velky-nadpis { font-size: clamp(1.75rem, 4.5vw, 2.5rem); line-height: 1.08; letter-spacing: -0.045em; font-weight: 700; }
+.w-nadtitul .ukazatel { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--barva-produktu); }
+.w-nadpis { font-size: 1.75rem; letter-spacing: -0.025em; margin-bottom: 2rem; }
+.w-velky-nadpis { font-family: var(--pismo-nadpis); font-size: clamp(1.75rem, 4.5vw, 2.5rem); line-height: 1.08; letter-spacing: -0.03em; font-weight: 700; }
 .w-akce { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem 1.5rem; }
-.w-odkaz { display: inline-flex; align-items: center; min-height: 44px; font-weight: 500; color: var(--barva-inkoust); }
-.w-cena { font-size: 1.5rem; font-weight: 700; letter-spacing: -0.035em; color: var(--barva-inkoust); }
+.w-odkaz { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; color: var(--barva-inkoust); }
+.w-cena { font-family: var(--pismo-nadpis); font-size: 1.5rem; font-weight: 700; letter-spacing: -0.025em; color: var(--barva-inkoust); }
 
 /* Úvod: nadpis a výkres. */
 .w-hero { padding: 3rem 0 3.5rem; border-bottom: 1px solid var(--barva-linka); }
 .w-hero-mrizka { display: grid; gap: 2.5rem; align-items: center; }
 .w-hero-text { display: flex; flex-direction: column; gap: 1.25rem; }
 .w-hero-text .w-akce { margin-top: 0.75rem; }
-.w-hero-vykres { background: var(--barva-list); border: 1px solid var(--barva-inkoust); padding: 1.5rem 1.25rem 1rem; display: flex; flex-direction: column; gap: 0.75rem; }
+/* Výkres je obraz na listu papíru: zaoblený list se stínem, ne rámeček. */
+.w-hero-vykres { background: var(--barva-list); border: 1px solid var(--barva-linka); border-radius: 24px; box-shadow: var(--stin-vysoky); padding: 1.5rem 1.25rem 1rem; display: flex; flex-direction: column; gap: 0.75rem; }
 .w-hero-vykres .rozmer { text-align: right; }
 @media (min-width: 900px) {
   .w-hero { padding: 5rem 0 5.5rem; }
@@ -56,7 +75,7 @@ html { scroll-padding-top: 72px; }
 /* Pruh skutečných čísel. */
 .w-cisla .w-obal { display: grid; grid-template-columns: 1fr; }
 .w-cisla .w-obal > div { display: flex; flex-direction: column; gap: 0.25rem; padding: 1.5rem 0; border-bottom: 1px solid var(--barva-linka); }
-.w-cislo { font-size: 2rem; font-weight: 700; letter-spacing: -0.045em; color: var(--barva-inkoust); }
+.w-cislo { font-family: var(--pismo-nadpis); font-size: 2rem; font-weight: 700; letter-spacing: -0.03em; color: var(--barva-inkoust); }
 @media (min-width: 768px) {
   .w-cisla { border-bottom: 1px solid var(--barva-linka); }
   .w-cisla .w-obal { grid-template-columns: repeat(3, 1fr); }
@@ -80,7 +99,11 @@ html { scroll-padding-top: 72px; }
   .w-obor { grid-template-columns: 1.1fr 1fr; gap: 4rem; }
   .w-obor.w-obracene .w-obor-text { order: 2; }
 }
-.w-obor-vykres { background: var(--barva-list); border: 1px solid var(--barva-linka); border-top: 4px solid var(--barva-produktu); padding: 1.5rem; }
+/* List s výkresem aplikace nese její díl: kulatý, v její barvě, v rohu —
+   stejný znak jako hlavní karta v aplikaci (styl.css .vykres). */
+.w-obor-vykres { position: relative; background: var(--barva-list); border: 1px solid var(--barva-linka); border-radius: 24px; box-shadow: var(--stin); padding: 1.5rem; }
+.w-obor-vykres::after { content: ""; position: absolute; top: -10px; right: -10px; width: 32px; height: 32px; border-radius: 50%; background: var(--barva-produktu); box-shadow: 0 0 0 8px var(--barva-papir); }
+.w-plocha .w-obor-vykres::after { box-shadow: 0 0 0 8px var(--barva-plocha-2); }
 .w-obor-hlava { display: flex; align-items: center; gap: 0.9rem; }
 .w-pikto { width: 44px; height: 44px; color: var(--barva-produktu); flex: none; }
 .w-body { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 0.6rem; }
@@ -91,10 +114,10 @@ html { scroll-padding-top: 72px; }
 /* Proč SimteGen: čtyři přednosti — ikona, nadpis, věta. Žádné pořadí ani
    spojnice: nejsou to kroky výroby (ty web schválně neukazuje). */
 .w-proc { list-style: none; margin: 0; padding: 0; display: grid; gap: 1.75rem; }
-.w-proc li { display: flex; flex-direction: column; gap: 0.4rem; padding-top: 1rem; border-top: 1.5px solid var(--barva-inkoust); }
-.w-proc b { font-size: 1.125rem; color: var(--barva-inkoust); }
+.w-proc li { display: flex; flex-direction: column; gap: 0.4rem; padding: 1.25rem; background: var(--barva-list); border: 1px solid var(--barva-linka); border-radius: var(--radius); box-shadow: var(--stin); }
+.w-proc b { font-family: var(--pismo-nadpis); font-size: 1.125rem; color: var(--barva-inkoust); }
 .w-proc span { color: var(--barva-tuzka); }
-.w-proc-ikona { width: 28px; height: 28px; color: var(--barva-produktu); margin-bottom: 0.35rem; }
+.w-proc-ikona { width: 28px; height: 28px; color: var(--barva-produktu-text); margin-bottom: 0.35rem; }
 @media (min-width: 700px) { .w-proc { grid-template-columns: repeat(2, 1fr); gap: 2rem 2.5rem; } }
 @media (min-width: 1100px) { .w-proc { grid-template-columns: repeat(4, 1fr); } }
 
@@ -119,7 +142,7 @@ html { scroll-padding-top: 72px; }
 .w-kresba .k-nadpis { fill: var(--barva-inkoust); font-family: var(--pismo); font-size: 16px; font-weight: 700; }
 
 /* Patička. */
-.w-paticka { border-top: 1px solid var(--barva-inkoust); padding: 2.5rem 0 calc(2.5rem + env(safe-area-inset-bottom)); }
+.w-paticka { border-top: 1px solid var(--barva-linka); padding: 2.5rem 0 calc(2.5rem + env(safe-area-inset-bottom)); }
 .w-paticka-radek { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 1.5rem; margin-bottom: 1rem; }
 .w-paticka-radek a { display: inline-flex; align-items: center; min-height: 44px; color: var(--barva-tuzka); }
 .w-paticka-radek .w-znacka { margin-right: auto; }
@@ -127,13 +150,15 @@ html { scroll-padding-top: 72px; }
 
 /* Zásady a jiné textové stránky. */
 .w-text { max-width: 44rem; display: flex; flex-direction: column; gap: 1rem; }
+.w-text ul { margin: 0; color: var(--barva-tuzka); }
+.w-text strong { color: var(--barva-inkoust); }
 
 /* Barvy produktů — z jejich produkt.css (generuje firemni_web.py). */
 .p-2 { --barva-produktu: #c2410c; }
 .p-3 { --barva-produktu: #2f6b43; }
 .p-4 { --barva-produktu: #a84300; }
 @media (prefers-color-scheme: dark) {
-  .p-2 { --barva-produktu: #c2410c; }
-  .p-3 { --barva-produktu: #2f6b43; }
+  .p-2 { --barva-produktu: #f07a45; }
+  .p-3 { --barva-produktu: #4fa36b; }
   .p-4 { --barva-produktu: #f08a4b; }
 }
