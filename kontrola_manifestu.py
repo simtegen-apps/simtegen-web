@@ -56,12 +56,13 @@ STORAGE_PATTERNS = (
 
 LEGAL_PAGES = ("zasady.html",)
 
-# Design system v2 („Mřížka a papír“). The files are template
+# Design system v4 („Dílna“; v2 was „Mřížka a papír“). The files are template
 # infrastructure (the builder refreshes them on every build); produkt.css
 # is the product's only design input.
 NAVRH_SOUBORY = (
     "web/styl.css", "web/produkt.css", "web/simtegen.js",
     "web/pismo/schibsted-grotesk.woff2", "web/pismo/plex-mono-400.woff2", "web/pismo/plex-mono-500.woff2",
+    "web/pismo/bricolage-grotesque.woff2", "web/pismo/bricolage-grotesque-ext.woff2",
     "web/ikony.svg",
 )
 _IKONA = re.compile(r"ikony\.svg#([A-Za-z0-9_-]+)")
@@ -85,7 +86,7 @@ def _nezname_ikony() -> list[str]:
 PRAVNI_STRANKY = LEGAL_PAGES
 _BARVA = re.compile(r"#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?)\s*\(")
 _STYL_ATRIBUT = re.compile(r"""\sstyle\s*=\s*("[^"]*"|'[^']*')""", re.IGNORECASE)
-_STYL_BLOK = re.compile(r"<style\b[^>]*>(.*?)</style>", re.IGNORECASE | re.DOTALL)
+_STYL_BLOK = re.compile(r"<style\b[^>]*>(.*?)</style\b[^>]*>", re.IGNORECASE | re.DOTALL)
 _SVG_BARVA = re.compile(r"""\s(?:fill|stroke|stop-color)\s*=\s*("[^"]*"|'[^']*')""", re.IGNORECASE)
 PAPIR_SVETLY, PAPIR_TMAVY = "#f6f4ef", "#161513"
 
@@ -107,9 +108,10 @@ def kontrast(a: str, b: str) -> float:
 
 
 def _zkontroluj_produkt_css() -> list[str]:
-    """produkt.css: only --barva-produktu (light, optionally dark) and
-    readable on the paper — the product's colour is a pointer and a word
-    like „Dnes“, so it must pass as text."""
+    """produkt.css: only --barva-produktu (light and dark) and readable on
+    the paper in both schemes — the product's colour is a pointer and a
+    word like „Dnes“, so it must pass as text. A file without a dark colour
+    is judged by what the dark scheme then shows: the light one."""
     cesta = WEB / "produkt.css"
     if not cesta.exists():
         return []
@@ -126,13 +128,26 @@ def _zkontroluj_produkt_css() -> list[str]:
                      "(a volitelně totéž v @media (prefers-color-scheme: dark)).")
     tmavy = re.search(r"@media[^{]*dark[^{]*\{(.*)\}", text, re.DOTALL)
     svetla_cast = text[:tmavy.start()] if tmavy else text
+    svetla = None
     for cast, papir, rezim in ((svetla_cast, PAPIR_SVETLY, "světlém"),
                                (tmavy.group(1) if tmavy else "", PAPIR_TMAVY, "tmavém")):
         m = re.search(r"--barva-produktu\s*:\s*(#[0-9a-fA-F]{6}|#[0-9a-fA-F]{3})\s*;", cast)
         if not m:
             if rezim == "světlém":
                 chyby.append("web/produkt.css nemá --barva-produktu jako #hex.")
+            elif svetla:
+                # No colour of its own for the dark scheme: the dark paper
+                # then shows the light one — the main button, the pointer
+                # and words like „Dnes“ in a colour made for a light ground.
+                # Nothing measured it before, because nothing was declared.
+                k = kontrast(svetla, papir)
+                if k < 4.5:
+                    chyby.append(f"web/produkt.css nemá barvu pro tmavý režim a světlá {svetla} má na tmavém "
+                                 f"papíře kontrast jen {k:.1f}:1 — doplň @media (prefers-color-scheme: dark) "
+                                 "se světlejší --barva-produktu (aspoň 4.5:1).")
             continue
+        if rezim == "světlém":
+            svetla = m.group(1)
         k = kontrast(m.group(1), papir)
         if k < 4.5:
             chyby.append(f"Barva produktu {m.group(1)} má v {rezim} režimu na papíře kontrast {k:.1f}:1 "
@@ -236,11 +251,11 @@ def _zkontroluj_design() -> list[str]:
     chyby: list[str] = []
     for rel in NAVRH_SOUBORY:
         if not Path(rel).exists():
-            chyby.append(f"{rel} chybí — návrhový systém v3 je součást každého produktu "
+            chyby.append(f"{rel} chybí — návrhový systém v4 je součást každého produktu "
                          "(stavitel ho obnovuje ze šablony).")
     styl = WEB / "styl.css"
-    if styl.exists() and "simtegen-navrh v3" not in styl.read_text(encoding="utf-8")[:200]:
-        chyby.append("web/styl.css není návrhový systém v3 — v produktu se neupravuje, obnoví ho stavba.")
+    if styl.exists() and "simtegen-navrh v4" not in styl.read_text(encoding="utf-8")[:200]:
+        chyby.append("web/styl.css není návrhový systém v4 — v produktu se neupravuje, obnoví ho stavba.")
     chyby += _zkontroluj_produkt_css()
     chyby += _nativni_dialogy()
     chyby += _nezname_ikony()
@@ -278,7 +293,17 @@ def _zkontroluj_bezpecnost(manifest: dict, preskocit: set[Path]) -> list[str]:
         return ["chybí bezpecnostni_kontrola.py — je součást šablony (stavitel ho obnovuje při stavbě)."]
     import bezpecnostni_kontrola
 
-    chyby, upozorneni = bezpecnostni_kontrola.zkontroluj_vse(Path.cwd(), manifest, preskocit)
+    try:
+        # Template files keep their exceptions only with the template's
+        # content (kontroly_ze_sablony, C-03) — the same verdict the CI gate
+        # gives, here already in the builder's pre-check. A product whose
+        # copy predates it falls back to the check by name; CI does not.
+        import kontroly_ze_sablony
+
+        zkontroluj = kontroly_ze_sablony.bezpecnost_podle_obsahu
+    except (ImportError, AttributeError):
+        zkontroluj = bezpecnostni_kontrola.zkontroluj_vse
+    chyby, upozorneni = zkontroluj(Path.cwd(), manifest, preskocit)
     for u in upozorneni:
         print("Upozornění: bezpečnost:", u)
     return [f"bezpečnost: {c}" for c in chyby]

@@ -25,8 +25,11 @@ The rules, in order:
 - no raw DB.exec(), no innerHTML/eval/document.write with data;
 - no keys or tokens in the repository;
 - server code imports only files of the repository itself (no absolute
-  path, drive letter, file: URL or "../" out of it) — the bundler reads
-  whatever a specifier names;
+  path, drive letter, file: URL, "../" out of it, or any escape the
+  bundler would decode) — the bundler reads whatever a specifier names;
+- functions/ holds only .js/.mjs (and .json data), routes only under api/,
+  and there is no web/_worker.js — anything else is code wrangler serves
+  and these rules never read;
 - server code calls only names it declares or imports (or a JS/Workers
   global) — an undeclared one is a ReferenceError the first time it runs;
 - web/_headers carries the Content-Security-Policy (memory template);
@@ -37,7 +40,9 @@ Run alone:  python bezpecnostni_kontrola.py
 
 from __future__ import annotations
 
+import bisect
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -63,6 +68,9 @@ VEREJNA_API_SABLONY = {"functions/api/prihlaseni.js", "functions/api/overeni.js"
                        # overeni.py): no session — a signature of the answer
                        # key, and it can only ever open the one fixed account.
                        "functions/api/kontrolni-prihlaseni.js", "functions/api/provoz.js",  # same signature, counts only
+                       # The orders waiting for an invoice (SimteGen, schranka.py): the
+                       # same signature, number, months and item only; it reads.
+                       "functions/api/k-fakturaci.js",
                        # Vyzkoušet ukázku (module play, SimteGen): a throwaway
                        # demo account — the reviewer and the visitor have none.
                        "functions/api/ukazka.js",
@@ -95,7 +103,9 @@ IDENTIFIKATORY_SMI = {"spolecne.js", "functions/api/ucet/export.js",
                       # Sample data: snapshot and removal over the same catalogue.
                       "functions/api/ukazka-uctu.js"}
 
-_STRAZ = re.compile(r"!\s*(?:context\.)?(?:data\.)?uzivatel\b|vyzadujUzivatele\s*\(|vyzadujPredplatne\s*\(")
+# The template's own routes ask the guard (d1_hranice.js uzivatelSablony).
+_STRAZ = re.compile(r"!\s*(?:context\.)?(?:data\.)?uzivatel\b|!\s*uzivatelSablony\s*\(|vyzadujUzivatele\s*\("
+                    r"|vyzadujPredplatne\s*\(")
 
 # Tables a product endpoint never writes: who is logged in (relace,
 # prihlasovaci_odkazy), who an account is (uzivatele — the e-mail is the
@@ -111,7 +121,16 @@ CHRANENE_TABULKY = {"predplatne", "platby", "relace", "prihlasovaci_odkazy", "uz
                     # the product's middleware let grace-period accounts and
                     # parallel requests through). Who may use AI is the
                     # product's: context.data.ai_smi = false.
-                    "ai_ucty", "ai_kredity", "ai_pouziti"}
+                    "ai_ucty", "ai_kredity", "ai_pouziti",
+                    # Which mail an account got: the reminders and, as
+                    # pravni_<document>_<version>, the notice of a legal
+                    # change — a product that wrote that row would mark its
+                    # customers as told without telling them, and the new
+                    # terms would take over unannounced. The kind can be
+                    # built any way at run time ("prav" + "ni_", a join, SQL
+                    # ||, the request), so the table is guarded, not the
+                    # word (the review of #419, round 5, N4).
+                    "upominky"}
 
 # The template's files that do write them — and only these tables there.
 # The login and logout endpoints are seeded once and stay product files,
@@ -125,9 +144,65 @@ CHRANENE_SMI = {
     "functions/api/_middleware.js": {"prihlasovaci_odkazy", "uzivatele", "relace"},
     # Module play (SimteGen): the demo account and the Play purchases.
     "functions/api/ukazka.js": {"uzivatele", "relace", "predplatne"},
-    "play_nakupy.js": {"predplatne", "platby"},
+    "play_nakupy.js": {"predplatne", "platby",
+                       # The rating request, once per account (odlozeno_/hodnoceni_).
+                       "upominky"},
+    # Why customers leave: the answered period (odchod_<period end>).
+    "functions/api/odchod.js": {"upominky"},
     # Module ai (SimteGen): the only writer of its tables.
     "ai.js": {"ai_ucty", "ai_kredity", "ai_pouziti"},
+}
+
+# The same line, held at run time (d1_hranice.js): the template's root
+# middleware swaps env.DB for a guard before any product code gets the
+# request, and the guard refuses a write into the tables above (and any
+# touch of the schema and migration catalogues). The text rules here read
+# what a file says; the guard sees what it actually sends, however it was
+# assembled. These three files ARE the boundary, so they are exempt from the
+# rules about SQL and the env (they handle the raw binding on purpose) —
+# by name here, by content in kontroly_ze_sablony, which also refuses a
+# product with a database where any of them is missing or not the template's.
+HRANICE_SABLONY = {"zamek.js", "d1_hranice.js", "functions/_middleware.js"}
+
+# Who may import d1_hranice.js and so reach the unguarded binding
+# (databazeSablony): the template's own writers of the tables above, and the
+# boundary itself. Any other file that imports it — or names the function —
+# is refused: the product writes through env.DB only.
+SUROVA_D1_SMI = {
+    "functions/api/_middleware.js", "functions/api/jazyk.js", "functions/api/odchod.js",
+    "functions/api/ucet/smazat.js", "functions/api/ukazka.js", "play_nakupy.js", "ai.js",
+}
+
+# The template's routes that call those writers (ai.js, play_nakupy.js)
+# for the account in context.data. A writer acts for the account its caller
+# names, so calling one is the template's alone. Together with the two sets
+# above these are the only files that may import a writer or anything
+# under functions/ — and, in kontroly_ze_sablony, only with the current
+# template's content. They take the signed-in account from d1_hranice.js
+# (uzivatelSablony), never from context.data.uzivatel, which the product's
+# middleware sets (_ZE_DAT_PRODUKTU).
+SABLONA_VOLA = {
+    "functions/api/ai/mereni.js", "functions/api/ai/nahlasit.js", "functions/api/ai/nastaveni.js",
+    "functions/api/ai/navrh.js", "functions/api/ai/souhrn.js", "functions/api/play.js",
+    "functions/api/ucet/_middleware.js",
+}
+
+# What those files may take from modules that are not
+# among them. The template's infrastructure modules — refreshed from the
+# template after every build, so a builder's edit never reaches a PR — they
+# may import whole. From the product's own modules only names that shape a
+# response and never reach SQL or decide a write: spolecne.js stays the
+# product's (the refresh leaves it alone), and a table name or a clock from
+# it once went straight into the template's DELETE with the real binding
+# (revision of #449, round 2). Time, tokens and the tables of an account
+# come from d1_hranice.js instead. schranka_klic.js is SimteGen's public
+# keys, written by the build; functions/api/overeni.js is the product's own
+# login endpoint, asked only whether it has a POST handler.
+MODULY_SABLONY = {"ochrana.js", "email_obal.js", "schranka_sifra.js", "functions/api/ukazka-uctu.js"}
+Z_PRODUKTU_SMI = {
+    "spolecne.js": {"json", "cookieHlavicka", "jmenoRelace", "ctiCookie", "RELACE_COOKIE"},
+    "schranka_klic.js": {"*", "KLIC_SCHRANKY", "KLIC_ODPOVEDI"},
+    "functions/api/overeni.js": {"*"},
 }
 
 # A justified exception to the uzivatel_id rule, written right at the query
@@ -196,12 +271,35 @@ def _soubory(root: Path, kde: Path, pripony: tuple[str, ...]):
 
 _REGEX_PO = set("(,=:[!&|?{};+-*%<>~^")
 _REGEX_PO_SLOVE = {"return", "typeof", "case", "do", "else", "in", "of", "new", "delete", "void",
-                   "throw", "yield", "await"}
+                   "throw", "yield", "await", "instanceof", "extends", "default"}
+# A "(" after one of these opens a statement's head: what follows its ")"
+# is a statement, where "/" starts a regex — after any other ")" it divides.
+_HLAVICKY = {"if", "while", "for", "with"}
+
+
+_KONEC_RADKU = re.compile("[\n\r\u2028\u2029]")
 
 
 def _maska(text: str) -> str:
+    return _rozbor(text)[0]
+
+
+def _rozbor(text: str) -> tuple[str, dict[int, int], list[tuple[int, str]]]:
+    """(mask, regexy, nejasne). regexy: start -> end (past the flags) of
+    every regex literal — the one receiver whose .exec is not D1's.
+    nejasne: (position, "lomitko" | "jsx") where telling division from a
+    regex, or "<" from JSX, takes a parser: a "/" right after "}" (a block
+    ends there, or an object literal does) and "<" where an expression
+    starts. Read either way, the other reading hides the code behind it
+    from every rule below, so the callers refuse the spot instead of
+    guessing (revision of #443). The rest of JavaScript's "/" is decided
+    here as the language decides it: after ")" by what opened it, after
+    "++"/"--" and after a keyword used as a property name it divides,
+    after "..." it starts a regex."""
     out = list(text)
     n = len(text)
+    regexy: dict[int, int] = {}
+    nejasne: list[tuple[int, str]] = []
 
     def prazdne(a: int, b: int) -> None:
         for k in range(a, min(b, n)):
@@ -209,15 +307,30 @@ def _maska(text: str) -> str:
                 out[k] = " "
 
     sablony: list[int] = []  # open ${ … } depth per template literal level
+    zavorky: list[str] = []  # per open "(": the statement keyword before it, or ""
     pred = ""
     i = 0
+    if text.startswith("#!"):
+        # A hashbang is a comment to the end of its line; read as code, a
+        # backtick in it opened a template the mask carried across lines.
+        konec = _KONEC_RADKU.search(text)
+        i = n if konec is None else konec.start()
+        prazdne(0, i)
     while i < n:
         ch = text[i]
         if text.startswith("//", i):
-            j = text.find("\n", i)
-            j = n if j < 0 else j
+            # U+2028/2029 and a lone CR end a line comment in JavaScript too:
+            # stopping only at "\n" masked the code after one as comment.
+            konec = _KONEC_RADKU.search(text, i)
+            j = n if konec is None else konec.start()
             prazdne(i, j)
             i = j
+            continue
+        if ch == "\ufeff":
+            # White space to JavaScript (and esbuild), not to Python's \s:
+            # left as is, `import<U+FEFF>(` matched no pattern below.
+            out[i] = " "
+            i += 1
             continue
         if text.startswith("/*", i):
             j = text.find("*/", i + 2)
@@ -245,7 +358,10 @@ def _maska(text: str) -> str:
                 sablony.append(0)
                 i, pred = j + 2, "("
             continue
-        if ch == "/" and (pred == "" or pred in _REGEX_PO or pred in _REGEX_PO_SLOVE):
+        vyraz = pred == "" or pred in _REGEX_PO or pred in _REGEX_PO_SLOVE  # an expression may start here
+        if ch == "/" and (vyraz or pred == "}"):
+            if pred == "}":
+                nejasne.append((i, "lomitko"))
             j, trida = i + 1, False
             while j < n and text[j] != "\n":
                 if text[j] == "\\":
@@ -259,13 +375,37 @@ def _maska(text: str) -> str:
                     break
                 j += 1
             prazdne(i + 1, j)
-            i, pred = j + 1, "a"
+            k = j + 1
+            while k < n and (text[k].isalnum() or text[k] in "_$"):
+                k += 1
+            regexy[i] = k
+            i, pred = k, "a"
+            continue
+        if ch == "<" and vyraz and text[i - 1:i] != "<" and i + 1 < n and (text[i + 1].isalpha()
+                                                                          or text[i + 1] in ">_$"):
+            nejasne.append((i, "jsx"))
+        if text.startswith("...", i):
+            i, pred = i + 3, "("
+            continue
+        if text.startswith(("++", "--"), i):
+            i, pred = i + 2, "a"
             continue
         if ch.isalnum() or ch in "_$":
             j = i
             while j < n and (text[j].isalnum() or text[j] in "_$"):
                 j += 1
-            i, pred = j, text[i:j]
+            slovo = text[i:j]
+            # A keyword after "." is a property name; "of" is a keyword only
+            # in the head of a for loop (anywhere else it may name a variable).
+            if pred == "." or (slovo == "of" and not (zavorky and zavorky[-1] == "for")):
+                slovo = "a"
+            i, pred = j, slovo
+            continue
+        if ch == "(":
+            zavorky.append(pred if pred in _HLAVICKY else "")
+        elif ch == ")":
+            hlavicka = zavorky.pop() if zavorky else ""
+            i, pred = i + 1, ("(" if hlavicka else ")")
             continue
         if sablony and ch == "{":
             sablony[-1] += 1
@@ -274,7 +414,7 @@ def _maska(text: str) -> str:
         if not ch.isspace():
             pred = ch
         i += 1
-    return "".join(out)
+    return "".join(out), regexy, nejasne
 
 
 def _par(maska: str, start: int) -> int:
@@ -438,70 +578,299 @@ _LITERAL = re.compile(r'"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|`(?:\\.|\$\{[^}]*
 
 
 _KONSTANTA = re.compile(r"^[A-Z][A-Z0-9_]*$")
+# A JS string literal's escapes, as the engine decodes them: SQL is judged
+# as the database will receive it, not as the source spells it.
+_JS_ESCAPE_TEXT = re.compile(r"\\(?:u\{([0-9A-Fa-f]+)\}|u([0-9A-Fa-f]{4})|x([0-9A-Fa-f]{2})"
+                             r"|(\r\n|[\n\r\u2028\u2029])|(.))", re.S)
+_JS_ZNAKY = {"n": "\n", "t": "\t", "r": "\r", "b": "\b", "f": "\f", "v": "\v", "0": "\0"}
+
+
+def _js_text(obsah: str) -> str:
+    """The content of a JS string literal as the running code holds it."""
+    def znak(m: re.Match) -> str:
+        kod = m.group(1) or m.group(2) or m.group(3)
+        if kod:
+            cislo = int(kod, 16)
+            return chr(cislo) if cislo <= 0x10FFFF else "\ufffd"
+        if m.group(4):
+            return ""  # a line continuation
+        return _JS_ZNAKY.get(m.group(5), m.group(5))
+    return _JS_ESCAPE_TEXT.sub(znak, obsah)
+
+
 # A helper called with literals only (sqlBezDiakritiky("z.jmeno")) produces
 # the same SQL every time — code, not input.
 _VOLANI_S_LITERALY = re.compile(
     r"""^\w+\(\s*(?:(?:"[^"]*"|'[^']*'|\d+)\s*(?:,\s*(?:"[^"]*"|'[^']*'|\d+)\s*)*)?\)$""")
-_TOKEN = re.compile(r"\x00|[A-Za-z_$][\w$.]*(?:\([^()]*\))?|[^\s+()]")
+_TOKEN = re.compile(r"\x00|[A-Za-z_$][\w$.]*(?:\([^()]*\))?|[^\s()]")
 
 
-def _konstanty(root: Path) -> dict[str, str]:
-    """UPPER_CASE constants assigned pure SQL text anywhere outside web/ —
-    the shared SELECT fragments the first real product keeps in one place.
-    Resolved transitively; a constant that is not pure text stays out (and
-    a query using it is then refused as a variable)."""
-    surove: dict[str, str] = {}
-    for path in _soubory(root, root, (".js", ".mjs")):
-        if _rel(root, path).startswith("web/"):
-            continue
-        text = path.read_text(encoding="utf-8", errors="replace")
-        for m in re.finditer(r"(?:export\s+)?const\s+([A-Z][A-Z0-9_]*)\s*=\s*", text):
-            konec = text.find(";", m.end())
-            surove[m.group(1)] = text[m.end():konec if konec >= 0 else len(text)]
-    hotove: dict[str, str] = {}
-    for _ in range(5):
-        for jmeno, vyraz in surove.items():
-            if jmeno not in hotove:
-                sql, problem = _sql_z_argumentu(vyraz, hotove, False)
-                if problem is None:
-                    hotove[jmeno] = sql
-    return hotove
+# A name's declaration ends right before it; a list of them starts with one
+# of the three words. A "*" is a generator's (function* X), or multiplies.
+_PRED_JMENEM = re.compile(r"(?<![\w$.])(?:const|let|var|class|function)$|\*$")
+_PRED_CONST = re.compile(r"(?<![\w$.])const$")
+_SLOVO_DEKLARACE = re.compile(r"(?<![\w$.])(?:const|let|var)(?![\w$])")
+_ZA_PARAMETRY = re.compile(r"\s*(?:=>|\{)")
+_ZA_ROVNA_SE = re.compile(r"\s*=(?!=)")
+_HODNOTA = re.compile(r"\s*=(?![=>])\s*")
+_VYVOZ = re.compile(r"(?<![\w$.])export\s*\{([^{}]*)\}(?:\s*from\s*([\"']))?")
+_VYVOZ_CONST = re.compile(r"(?<![\w$.])export\s+const\s+([\w$]+)")
+_VYVOZ_VSEHO = re.compile(r"(?<![\w$.])export\s*\*\s*from\s*([\"'])")
+# An exported name spelled as a string: the mask blanks what it says.
+_VYVOZ_TEXTEM = re.compile(r"(?<![\w$.])export\s*\{[^{}]*[\"']|(?<![\w$.])as\s*[\"']")
+_POLOZKA = re.compile(r"([A-Za-z_$][\w$]*)(?:\s+as\s+([A-Za-z_$][\w$]*))?")
+# How far a constant is followed and how long a statement is read: far above
+# what a product writes, low enough that a few lines doubling a constant over
+# and over end as a finding, not as a check that runs for minutes.
+_MAX_HLOUBKA = 50
+_MAX_SQL = 20_000
 
 
-def _sql_z_argumentu(arg: str, konstanty: dict[str, str],
-                     identifikatory: bool) -> tuple[str, str | None]:
-    """(SQL text, problem or None). Literals, known constants and helpers
-    called with literals make SQL; any other variable or ${...} is a value
-    that belongs in .bind()."""
+def _polozky(vycet: str) -> list[tuple[str, str]]:
+    """`a, b as c` of an import or export list -> [(a, a), (b, c)]. An item
+    of another shape (a name in quotes) keeps its last word, from nothing."""
+    ven = []
+    for polozka in filter(None, (p.strip() for p in vycet.split(","))):
+        m = _POLOZKA.fullmatch(polozka)
+        ven.append((m.group(1), m.group(2) or m.group(1)) if m else ("", polozka.split()[-1]))
+    return ven
+
+
+class _Jmena:
+    """What one file does with names, read once: where each word stands,
+    which bracket holds it, what is imported and exported."""
+
+    def __init__(self, text: str) -> None:
+        self.text = text
+        self.maska = maska = _maska(text)
+        # Outside strings a backslash only spells a letter of a name (\u0053):
+        # such a file may bind or export a name the words below do not show.
+        self.citelny = "\\" not in maska
+        self.slova: dict[str, list[int]] = {}
+        for m in re.finditer(r"[\w$]+", maska):
+            self.slova.setdefault(m.group(0), []).append(m.start())
+        self._zavorky: list[int] = []  # every bracket…
+        self._uvnitr: list[int | None] = []  # …and the innermost one open after it
+        self._konce: dict[int, int] = {}
+        otevrene: list[int] = []
+        for m in re.finditer(r"[()\[\]{}]", maska):
+            if m.group(0) in "([{":
+                otevrene.append(m.start())
+            elif otevrene:
+                self._konce[otevrene.pop()] = m.end()
+            self._zavorky.append(m.start())
+            self._uvnitr.append(otevrene[-1] if otevrene else None)
+        self._seznamy: dict[int | None, int] = {}  # bracket -> the first const/let/var right in it
+        for m in _SLOVO_DEKLARACE.finditer(maska):
+            self._seznamy.setdefault(self.obal(m.start()), m.start())
+        self.importy: dict[str, list[tuple[int, str]]] = {}
+        for m in _KLAUZULE_IMPORTU.finditer(maska):
+            if m.group(1) == "import":
+                mimo = re.sub(r"\{[^{}]*\}", " ", m.group(2))  # a default or a namespace: bound, never SQL text
+                for puvodni, zde in ([("", s) for s in re.findall(r"[\w$]+", mimo) if s != "as"]
+                                     + _polozky("".join(re.findall(r"\{([^{}]*)\}", m.group(2))))):
+                    self.importy.setdefault(zde, []).append((m.end() - 1, puvodni))
+        self.vyvozy: dict[str, list[tuple[int | None, str, int]]] = {}
+        for m in _VYVOZ_CONST.finditer(maska):
+            self.vyvozy.setdefault(m.group(1), []).append((None, m.group(1), m.start()))
+        for m in _VYVOZ.finditer(maska):
+            for puvodni, ven in _polozky(m.group(1)):
+                self.vyvozy.setdefault(ven, []).append((m.end() - 1 if m.group(2) else None, puvodni, m.start()))
+        self.hvezdy = [(m.end() - 1, m.start()) for m in _VYVOZ_VSEHO.finditer(maska)]
+        self.vyvozy_citelne = self.citelny and not _VYVOZ_TEXTEM.search(maska)
+
+    def obal(self, pozice: int) -> int | None:
+        """Index of the innermost bracket open at `pozice`, or None."""
+        i = bisect.bisect_left(self._zavorky, pozice)
+        return self._uvnitr[i - 1] if i else None
+
+    def konec(self, zavorka: int) -> int:
+        return self._konce.get(zavorka, len(self.maska))
+
+    def pred(self, pozice: int) -> str:
+        """The end of the code before `pozice`, spaces dropped."""
+        return self.maska[:pozice].rstrip()[-20:]
+
+    def je_vazba(self, od: int, do: int) -> bool:
+        """Whether the name at [od:do] is given a value there — a
+        declaration, a parameter, a destructuring, an assignment — and not
+        just read. In doubt yes: one binding too many only refuses the
+        query (so does a name alone in the head of an `if (…) {`, which a
+        method called `if` looks just like)."""
+        pred = self.pred(od)
+        if (pred.endswith(".") and not pred.endswith("...")) or _ZA_DVOJTECKA.match(self.maska, do):
+            return False  # obj.X, { X: … }
+        if _PRED_JMENEM.search(pred) or _ZA_ROVNA_SE.match(self.maska, do):
+            return True  # const X, function X, X = …, X => …
+        if pred.endswith("="):
+            return False
+        otevri = self.obal(od)
+        if pred.endswith(",") and self._seznamy.get(otevri, od) < od:
+            return True  # let a, X
+        while otevri is not None:
+            pred, konec = self.pred(otevri), self.konec(otevri)
+            if self.maska[otevri] == "(":
+                return bool(_ZA_PARAMETRY.match(self.maska, konec))
+            if _PRED_JMENEM.search(pred):
+                return True  # const { X } = …, for (const [X] of …)
+            if not pred.endswith(("(", "[", ",", ":", "...")):
+                return False  # a block, an array, ${X}: no pattern reaches past it
+            if _PRIRAZENI_VZORU.match(self.maska, konec):
+                return True  # const a = 1, { X } = …
+            otevri = self.obal(otevri)
+        return False
+
+
+class _Konstanty:
+    """Constants of pure SQL text, looked up the way JavaScript does: the
+    file's own declaration, else its import followed to the file it names
+    (`a as b` and re-exports too). By name alone, over the whole repository,
+    a query was judged by whichever file declared that name last — not by
+    the text it sends. A name the file binds more than once (two functions,
+    a parameter), one declared in another block, a cycle or an import that
+    does not say one file is no known constant, and a query using it is
+    refused as a variable."""
+
+    def __init__(self, root: Path) -> None:
+        self._root = root
+        self._soubory: dict[str, _Jmena] = {}
+        self._deklarace: dict[tuple[str, str], tuple | None] = {}
+        self._hodnoty: dict[tuple[str, str], str | None] = {}
+        self._vyvezene: dict[tuple[str, str], str | None] = {}
+
+    def v(self, rel: str, pozice: int, _hloubka: int = 0):
+        """name -> its SQL text or None, for code at `pozice` of file `rel`."""
+        return lambda jmeno: self._hodnota(rel, jmeno, pozice, _hloubka + 1)
+
+    def _soubor(self, rel: str) -> _Jmena:
+        if rel not in self._soubory:
+            self._soubory[rel] = _Jmena((self._root / rel).read_text(encoding="utf-8", errors="replace"))
+        return self._soubory[rel]
+
+    def _najdi(self, rel: str, jmeno: str) -> tuple | None:
+        """The one binding of `jmeno` in the file: ("import", quote of the
+        module's name, name there) or ("const", start of the name, start of
+        its value, the bracket it holds in — a block, or the head of a for
+        — or None for the whole file)."""
+        s = self._soubor(rel)
+        importy = s.importy.get(jmeno, [])
+        vazby = [od for od in s.slova.get(jmeno, []) if s.je_vazba(od, od + len(jmeno))]
+        if not s.citelny or len(importy) + len(vazby) != 1:
+            return None
+        if importy:
+            return ("import", *importy[0])
+        hodnota = _HODNOTA.match(s.maska, vazby[0] + len(jmeno))
+        if not hodnota or not _PRED_CONST.search(s.pred(vazby[0])):
+            return None
+        return "const", vazby[0], hodnota.end(), s.obal(vazby[0])
+
+    def _hodnota(self, rel: str, jmeno: str, pozice: int, hloubka: int) -> str | None:
+        klic = (rel, jmeno)
+        if klic not in self._deklarace:
+            self._deklarace[klic] = self._najdi(rel, jmeno)
+        nalez = self._deklarace[klic]
+        if nalez is None or hloubka > _MAX_HLOUBKA:
+            return None
+        s = self._soubor(rel)
+        if nalez[0] == "const" and nalez[3] is not None and not nalez[3] < pozice < s.konec(nalez[3]):
+            return None
+        if klic not in self._hodnoty:
+            self._hodnoty[klic] = None  # what a cycle finds on its way back
+            if nalez[0] == "import":
+                self._hodnoty[klic] = self._z_modulu(rel, nalez[1], nalez[2], hloubka + 1)
+            else:
+                konec = s.maska.find(";", nalez[2])
+                sql, problem = _sql_z_argumentu(s.text[nalez[2]:konec if konec >= 0 else len(s.text)],
+                                                self.v(rel, nalez[1], hloubka), False)
+                self._hodnoty[klic] = sql if problem is None else None
+        return self._hodnoty[klic]
+
+    def _z_modulu(self, rel: str, uvozovka: int, jmeno: str, hloubka: int) -> str | None:
+        """What the module named in the string at `uvozovka` exports as `jmeno`."""
+        s = self._soubor(rel)
+        spec = _retezec(s.text, s.maska, uvozovka)[0]
+        cil = _soubor_importu(self._root, rel, spec) if spec and not re.search(r"[\\%?#]", spec) else None
+        # Only a file named in full: what the bundler would guess is no proof.
+        if (cil is None or cil.name != spec.rsplit("/", 1)[-1] or cil.suffix not in (".js", ".mjs")
+                or hloubka > _MAX_HLOUBKA):
+            return None
+        rel = _rel(self._root, cil)
+        klic = (rel, jmeno)
+        if klic not in self._vyvezene:
+            self._vyvezene[klic] = None
+            s = self._soubor(rel)
+            vyvozy = s.vyvozy.get(jmeno, [])
+            if jmeno not in s.slova:
+                vyvozy = [(odkud, jmeno, pozice) for odkud, pozice in s.hvezdy]
+            if s.vyvozy_citelne and len(vyvozy) == 1:
+                odkud, puvodni, pozice = vyvozy[0]
+                self._vyvezene[klic] = (self._hodnota(rel, puvodni, pozice, hloubka + 1) if odkud is None
+                                        else self._z_modulu(rel, odkud, puvodni, hloubka + 1))
+        return self._vyvezene[klic]
+
+
+_KONSTANTA_JAK = (" Konstanta s SQL musí mít v tomhle souboru jedinou deklaraci (const, zapsaný text a středník), "
+                  "nebo být importovaná jménem ze souboru, který ji tak vyváží.")
+_DLOUHE_SQL = f"dotaz je složený do víc než {_MAX_SQL} znaků — tak dlouhý kontrola nečte, rozděl ho."
+
+
+def _sql_z_argumentu(arg: str, konstanta, identifikatory: bool) -> tuple[str, str | None]:
+    """(SQL text, problem or None). Literals, known constants (`konstanta`:
+    name -> text or None, _Konstanty.v) and helpers called with literals make
+    SQL; any other variable or ${...} is a value that belongs in .bind()."""
     casti: list[str] = []
     zbytek = _LITERAL.sub(lambda m: casti.append(m.group(0)) or "\x00", arg)
     literaly = iter(casti)
     sql = ""
+    ceka_text = True
     for token in _TOKEN.findall(zbytek):
+        # Text, "+", text…: two texts with no "+" between them are two
+        # statements to JavaScript, and a "+" before one alone makes it a number.
+        if ceka_text == (token == "+"):
+            return sql, ("text dotazu se skládá jen přes „+“ mezi dvěma texty — tady přebývá, nebo chybí "
+                         "(třeba středník na konci předchozího řádku).")
+        ceka_text = not ceka_text
+        if token == "+":
+            continue
         if token == "\x00":
             cast = next(literaly)
             obsah = cast[1:-1]
             if cast[0] == "`":
                 spatne: list[str] = []
+                # What a ${…} stands for is already text (a constant was
+                # decoded when it was resolved): it is put back only after
+                # the literal's own escapes are decoded, never decoded twice.
+                vlozene: list[str] = []
 
-                def nahrad(m, spatne=spatne):
+                def nahrad(m, spatne=spatne, vlozene=vlozene):
                     vyraz = m.group(2).strip()
-                    if _KONSTANTA.match(vyraz) and vyraz in konstanty:
-                        return m.group(1) + konstanty[vyraz] + m.group(3)
-                    if _VOLANI_S_LITERALY.match(vyraz):
-                        return m.group(1) + "_funkce_" + m.group(3)
-                    if identifikatory and m.group(1) == '"' and m.group(3) == '"':
+                    znama = konstanta(vyraz) if _KONSTANTA.match(vyraz) else None
+                    if znama is not None:
+                        vlozene.append(znama)
+                    elif _VOLANI_S_LITERALY.match(vyraz):
+                        vlozene.append("_funkce_")
+                    elif identifikatory and m.group(1) == '"' and m.group(3) == '"':
                         return '"_identifikator_"'
-                    spatne.append(m.group(0))
-                    return "_promenna_"
+                    else:
+                        spatne.append(m.group(0))
+                        vlozene.append("_promenna_")
+                    return m.group(1) + f"\x01{len(vlozene) - 1}\x01" + m.group(3)
 
                 obsah = re.sub(r"(\"?)\$\{([^}]*)\}(\"?)", nahrad, obsah)
+                if len(obsah) + sum(map(len, vlozene)) > _MAX_SQL:
+                    return sql, _DLOUHE_SQL
+                obsah = re.sub(r"\x01(\d+)\x01", lambda m, v=vlozene: v[int(m.group(1))],
+                               _js_text(obsah))
                 if spatne:
                     return sql, (f"${{…}} uvnitř SQL ({', '.join(spatne)[:80]}) — hodnoty patří "
-                                 "do .bind(), jinak je to SQL injection.")
+                                 "do .bind(), jinak je to SQL injection."
+                                 + (_KONSTANTA_JAK if any(_KONSTANTA.match(s.strip('"')[2:-1].strip())
+                                                          for s in spatne) else ""))
+            else:
+                obsah = _js_text(obsah)
             sql += obsah
-        elif _KONSTANTA.match(token) and token in konstanty:
-            sql += konstanty[token]
+        elif _KONSTANTA.match(token) and (znama := konstanta(token)) is not None:
+            sql += znama
         elif re.match(r"^\w+\((?:\s*+(?:\x00|\d++)\s*+,?+)*+\)$", token):  # possessive: no ReDoS (3.11+)
             # Helper with literal arguments; its literals were masked above.
             for _ in range(token.count("\x00")):
@@ -509,11 +878,65 @@ def _sql_z_argumentu(arg: str, konstanty: dict[str, str],
             sql += "_funkce_"
         else:
             return sql, (f"SQL není jen zapsaný text ({token[:40]}) — hodnoty patří do .bind(), "
-                         "ne do dotazu.")
+                         "ne do dotazu." + (_KONSTANTA_JAK if _KONSTANTA.match(token) else ""))
+        if len(sql) > _MAX_SQL:
+            return sql, _DLOUHE_SQL
     return sql, None
 
 
-_TABULKA = re.compile(r'(?i)\b(?:FROM|JOIN|UPDATE|INTO)\s+"?([A-Za-z_][A-Za-z0-9_]*)"?')
+# A table name as SQLite reads it: bare, "double", 'single', [bracketed] or
+# `backticked`, with or without a schema (main.x, "main".'x'), with or
+# without a space after the keyword before a quote; a comment is a space.
+# Every pattern over SQL here goes through _nazev and _bez_komentaru, so
+# the check and the database agree on which table a statement names.
+_Q_OTV = r"""["'`\[]?"""
+_Q_ZAV = r"""["'`\]]?"""
+_ZA_SLOVEM = r"""(?:\s+|(?=["'`\[]))"""
+
+
+def _nazev(skupina: str) -> str:
+    return rf"(?:{_Q_OTV}\w+{_Q_ZAV}\s*\.\s*)?{_Q_OTV}(?P<{skupina}>\w+){_Q_ZAV}"
+
+
+def _bez_komentaru(sql: str) -> str:
+    """SQL with its comments made spaces, the way SQLite's tokenizer reads
+    it. Quoted text is copied as it stands — a comment opener inside a
+    literal is no comment, and blanking from it on would hide the rest."""
+    ven: list[str] = []
+    i, n = 0, len(sql)
+    while i < n:
+        c = sql[i]
+        if c in "'\"`[":
+            konec = "]" if c == "[" else c
+            j = i + 1
+            while j < n:
+                if sql[j] == konec and konec != "]" and sql[j + 1:j + 2] == konec:
+                    j += 2  # a doubled quote stays inside
+                elif sql[j] == konec:
+                    break
+                else:
+                    j += 1
+            ven.append(sql[i:j + 1])
+            i = j + 1
+        elif sql.startswith("--", i):
+            j = sql.find("\n", i)
+            ven.append(" ")
+            i = n if j < 0 else j
+        elif sql.startswith("/*", i):
+            j = sql.find("*/", i + 2)
+            ven.append(" ")
+            i = n if j < 0 else j + 2
+        else:
+            ven.append(c)
+            i += 1
+    return "".join(ven)
+
+
+def _jmena_v_sql(sql: str) -> set[str]:
+    """Every word of the statement, lower-cased, quotes or not. A table is
+    touched when its name is there at all — FROM a, b, a subquery, a CTE —
+    not only right after FROM or JOIN."""
+    return {w.lower() for w in re.findall(r"\w+", sql)}
 
 
 def _tabulky(root: Path) -> dict[str, str]:
@@ -521,10 +944,12 @@ def _tabulky(root: Path) -> dict[str, str]:
     tabulky: dict[str, str] = {}
     for sql_soubor in _soubory(root, root / "db", (".sql",)):
         text = sql_soubor.read_text(encoding="utf-8", errors="replace")
-        for m in re.finditer(r'(?is)CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?"?(\w+)"?\s*\((.*?)\);', text):
-            tabulky[m.group(1).lower()] = tabulky.get(m.group(1).lower(), "") + "\n" + m.group(2)
-        for m in re.finditer(r'(?is)ALTER\s+TABLE\s+"?(\w+)"?\s+ADD\s+(?:COLUMN\s+)?([^;]*);', text):
-            tabulky[m.group(1).lower()] = tabulky.get(m.group(1).lower(), "") + "\n" + m.group(2)
+        text = _bez_komentaru(text)
+        for m in re.finditer(rf"(?is)\bCREATE\s+(?:TEMP\s+|TEMPORARY\s+)?TABLE\s+(?:IF\s+NOT\s+EXISTS{_ZA_SLOVEM})?"
+                             rf"{_nazev('t')}\s*\((?P<s>.*?)\);", text):
+            tabulky[m.group("t").lower()] = tabulky.get(m.group("t").lower(), "") + "\n" + m.group("s")
+        for m in re.finditer(rf"(?is)\bALTER\s+TABLE{_ZA_SLOVEM}{_nazev('t')}\s*ADD\s+(?:COLUMN\s+)?(?P<s>[^;]*);", text):
+            tabulky[m.group("t").lower()] = tabulky.get(m.group("t").lower(), "") + "\n" + m.group("s")
     return tabulky
 
 
@@ -540,9 +965,13 @@ def _objednavky_predplatneho(root: Path) -> set[str]:
             if re.search(r"\bmesice\b", sloupce) and re.search(r"\bstav\b", sloupce)}
 
 
-_ZAPIS = re.compile(r'(?is)\b(?:(?P<vloz>INSERT|REPLACE)\s+(?:OR\s+\w+\s+)?INTO\s+"?(?P<t1>\w+)"?(?P<sloupce>\s*\([^)]*\))?'
-                    r'|UPDATE\s+(?:OR\s+\w+\s+)?"?(?P<t2>\w+)"?\s+(?:AS\s+\w+\s+)?SET\b(?P<set>.*?)(?=\bWHERE\b|\bRETURNING\b|$)'
-                    r'|DELETE\s+FROM\s+"?(?P<t3>\w+)"?)')
+# UPDATE takes whatever follows the name up to WHERE as its SET part: an
+# alias, INDEXED BY or NOT INDEXED may stand between them.
+_ZAPIS = re.compile(
+    rf"(?is)\b(?:(?P<vloz>INSERT|REPLACE)\s+(?:OR\s+\w+\s+)?INTO{_ZA_SLOVEM}{_nazev('t1')}"
+    rf"(?P<sloupce>\s*(?:AS\s+\w+\s*)?\([^)]*\))?"
+    rf"|UPDATE{_ZA_SLOVEM}(?:OR\s+\w+\s+)?{_nazev('t2')}(?P<set>.*?)(?=\bWHERE\b|\bRETURNING\b|$)"
+    rf"|DELETE\s+FROM{_ZA_SLOVEM}{_nazev('t3')})")
 
 
 def _chranene_zapisy(rel: str, sql: str, objednavky: set[str]) -> list[str]:
@@ -564,6 +993,13 @@ def _chranene_zapisy(rel: str, sql: str, objednavky: set[str]) -> list[str]:
             nalezy.append(f"{druh} uzivatele" + (" (email)" if druh == "UPDATE" else ""))
         elif tabulka in objednavky and druh != "DELETE" and _stav_mimo_zruseni(druh, nastavuje):
             nalezy.append(f"{druh} {tabulka} (stav)")
+        elif tabulka in objednavky and druh != "DELETE" and re.search(r"\bsplatnost\b", nastavuje):
+            # The due day decides how long an unpaid order keeps the access
+            # (_middleware.js ochrannaLhuta): only the Faktura workflow.
+            nalezy.append(f"{druh} {tabulka} (splatnost)")
+        elif tabulka in objednavky and druh == "INSERT" and not m.group("sloupce"):
+            # Without the column list it fills every column, those two too.
+            nalezy.append(f"INSERT {tabulka} (bez seznamu sloupců)")
     return nalezy
 
 
@@ -574,7 +1010,9 @@ def _stav_mimo_zruseni(druh: str, nastavuje: str) -> bool:
     paid, belongs to the payment workflow alone."""
     if druh == "INSERT":
         return bool(re.search(r"\bstav\b", nastavuje))
-    for m in re.finditer(r"\bstav\s*=\s*(?:'([^']*)'|[^,\s]+)", nastavuje):
+    if re.search(r"\([^)]*\bstav\b[^)]*\)\s*=", nastavuje):
+        return True  # SET (stav, …) = (…): a row value, never a plain cancel
+    for m in re.finditer(r"""\bstav["'`\]]?\s*=\s*(?:'([^']*)'|[^,\s]+)""", nastavuje):
         if m.group(1) is None or re.match(r"(?i)zaplac|faktur|uhraz", m.group(1)):
             return True
     return False
@@ -644,24 +1082,205 @@ def _vyjimka_u(radky: list[str], radek: int) -> bool:
     return False
 
 
+# --- how server code reaches D1 ---------------------------------------------
+# Every SQL rule above reads the text inside .prepare("…"). A call shaped
+# any other way slips past all of them: the binding under another name
+# (`const d = env.DB; d.exec(…)`), a method by computed name
+# (`env.DB["prepare"](…)`), a method taken off its object (`.prepare.call`,
+# `{ prepare } = …`, `Reflect.apply`). So this is a lint against the shapes
+# nobody means to write — the name DB, then .prepare( or .batch(, and the
+# shapes that hide what is called are refused wherever they stand
+# (revisions of #439 and #443). The binding can be had without writing DB
+# (Object.entries(env)), so the methods are judged by name whatever object
+# they hang on: .exec only on a regex literal, .dump never, the others only
+# called by name. It is NOT a boundary against intent: a method taken by a
+# computed key and called through any API with a thisArg (map, bind, …)
+# reads like ordinary code. The boundary will be at run time — the
+# template's middleware wrapping env.DB and refusing writes to protected
+# tables (a separate change). Both templates and every live product fit.
+
+_DB_METODA = re.compile(r"\s*\.\s*(?:prepare|batch)\s*\(")
+_DB_EXEC = "DB.exec() spouští SQL bez parametrů — použij prepare(\"…\").bind(…)."
+_DB_TVAR = ("vazbu databáze používej jen jako env.DB.prepare(…) nebo .batch(…) — pod jiným jménem, "
+            "v proměnné nebo předaná dál ji kontroly SQL nevidí.")
+_SKRYTE_VOLANI = ("volání přes hranaté závorky, .call/.apply nebo Reflect — kontrola nepozná, co se volá; "
+                  "volej metodu jménem (obj.metoda(…)).")
+_DB_METODY = {"prepare", "exec", "batch", "dump", "withSession"}
+_DB_DUMP = ".dump() vydá celou databázi bez ohledu na účet — produkt ji nepoužívá."
+_DB_METODA_JMENEM = ("metoda databáze (prepare, batch, exec, dump, withSession) jinak než volaná jménem — "
+                     "tak ji kontroly SQL nevidí; volej env.DB.prepare(…).")
+_ENV_VYCET = ("výčet nebo kopie celého env (Object.…, for…in, …) — vazby a klíče ber jménem "
+              "(env.DB, env.KLIC), jinak kontrola nepozná, co se s nimi děje.")
+_NEJASNE = {
+    "lomitko": ("lomítko hned za „}“ — nejde poznat, jestli dělí, nebo začíná regulární výraz, a kontrola "
+                "by kus kódu nečetla; dej výraz do závorek nebo do proměnné."),
+    "jsx": "JSX v kódu serveru — kontrola ho nečte; server odpovídá textem nebo JSON.",
+}
+_ZA_FUNKCI = re.compile(r"\s*:\s*(?:async\b|function\b|\([^()]*\)\s*=>|[A-Za-z_$][\w$]*\s*=>)")
+_ZA_CLENEM = re.compile(r"\s*\.")
+_ZA_KONCEM = re.compile(r"[ \t]*(?:[;,\n]|$)")
+_PRED_TECKOU = re.compile(r"\.\s*$")
+_ZA_EXEC = re.compile(r"\s*\.\s*exec\b")
+_ZA_PRISTUP = re.compile(r"\s*[.\[(]")
+_ZA_KLICEM = re.compile(r"\s*[,}:]")
+_ZA_DVOJTECKA = re.compile(r"\s*:")
+_ZA_VOLANI = re.compile(r"\s*\(")
+_PRIRAZENI_VZORU = re.compile(r"\s*=(?![=>])")
+_DEFINICE_METODY = re.compile(r"\s*\([^()]*\)\s*\{")
+_SKRYVA_VOLANI = re.compile(r"\s*(?:\(|\.\s*(?:call|apply|bind)\b)")
+
+
+def _otevrena_slozena(maska: str, pozice: int) -> int | None:
+    """Index of the "{" enclosing `pozice`, or None."""
+    hloubka = 0
+    for i in range(pozice - 1, -1, -1):
+        if maska[i] == "}":
+            hloubka += 1
+        elif maska[i] == "{":
+            if hloubka == 0:
+                return i
+            hloubka -= 1
+    return None
+
+
+def _jmeno_regexu(maska: str, regexy: dict[int, int], jmeno: str) -> bool:
+    """Whether `jmeno` can only ever be a regex literal: bound once, by
+    `const jmeno = /…/`, and every other mention is `jmeno.` (a member of
+    it). Any other binding of the name — a parameter, a destructuring, an
+    import, a loop variable, a second const in an inner block — is a
+    mention not followed by "." and fails this, which is what keeps a D1
+    binding under the same name from passing as a regex."""
+    vazby = list(re.finditer(rf"(?<![\w$.])const\s+{re.escape(jmeno)}\s*=\s*", maska))
+    if len(vazby) != 1:
+        return False
+    konec = regexy.get(vazby[0].end())
+    if konec is None or not _ZA_KONCEM.match(maska, konec):
+        return False
+    for m in re.finditer(rf"(?<![\w$]){re.escape(jmeno)}(?![\w$])", maska):
+        if vazby[0].start() <= m.start() < vazby[0].end():
+            continue
+        if _PRED_TECKOU.search(maska, 0, m.start()) or not _ZA_CLENEM.match(maska, m.end()):
+            return False
+    return True
+
+
+def _aliasy_env(maska: str) -> set[str]:
+    """`env` and every name a `const x = env` (or context.env) chain gives it."""
+    jmena = {"env"}
+    while True:
+        nove = {m.group(1) for m in re.finditer(
+            r"(?<![\w$.])(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:(?:context|ctx)\s*\.\s*)?"
+            r"([A-Za-z_$][\w$]*)\s*(?=[;,\n)])", maska) if m.group(2) in jmena} - jmena
+        if not nove:
+            return jmena
+        jmena |= nove
+
+
+def _pristup_k_db(maska: str, text: str, regexy: dict[int, int] | None = None) -> list[tuple[int, str]]:
+    """(position, reason) for every use of the D1 binding, or of a call
+    shape, that the SQL rules cannot follow."""
+    if regexy is None:
+        regexy = _rozbor(text)[1]
+    konce_regexu = set(regexy.values())
+    nalezy: list[tuple[int, str]] = []
+
+    def pred(pozice: int) -> str:  # the code just before, spaces dropped
+        return maska[max(0, pozice - 200):pozice].rstrip()
+
+    for m in re.finditer(r"(?<![\w$])DB(?![\w$])", maska):
+        if _DB_METODA.match(maska, m.end()) or _ZA_EXEC.match(maska, m.end()):  # exec: the rule below
+            continue
+        pr = pred(m.start())
+        # `!env.DB` only asks whether the binding is there.
+        if re.search(r"!\s*(?:[A-Za-z_$][\w$]*\s*\.\s*)*$", pr) and not _ZA_PRISTUP.match(maska, m.end()):
+            continue
+        # In braces: `{ DB } = env` takes it out under its own name (a
+        # pattern: "=" follows the braces), `{ DB: … }` builds an object
+        # with such a key (no "=" follows) — a test's fake binding.
+        if pr.endswith(("{", ",")) and _ZA_KLICEM.match(maska, m.end()):
+            otevri = _otevrena_slozena(maska, m.start())
+            if otevri is not None:
+                vzor = _PRIRAZENI_VZORU.match(maska, _par(maska, otevri)) is not None
+                dvojtecka = _ZA_DVOJTECKA.match(maska, m.end()) is not None
+                if vzor != dvojtecka:
+                    continue
+        nalezy.append((m.start(), _DB_TVAR))
+    # .exec: RegExp's, only straight on a regex literal or on a name that
+    # can be nothing else — whose binding the text proves, not a guess
+    # from the characters before the dot (`0/d.exec(…)` divides).
+    for m in re.finditer(r"\.\s*exec\b", maska):
+        pr = maska[:m.start()].rstrip()
+        jmeno = re.search(r"(?<![\w$.])([A-Za-z_$][\w$]*)$", pr)
+        if len(pr) in konce_regexu or (jmeno and not _PRED_TECKOU.search(pr, 0, jmeno.start())
+                                       and _jmeno_regexu(maska, regexy, jmeno.group(1))):
+            continue
+        nalezy.append((m.start(), _DB_EXEC))
+    # The other methods of the binding, by name on whatever object: called
+    # by name, or defined in a test's fake binding (`prepare(…) {` or
+    # `prepare: (…) =>`); taken out (`{ prepare: p } = d`), passed on or
+    # stored, they would run SQL no rule reads.
+    for m in re.finditer(r"(?<![\w$])(prepare|batch|dump|withSession)(?![\w$])", maska):
+        pr = pred(m.start())
+        if pr.endswith("."):
+            if m.group(1) == "dump":
+                nalezy.append((m.start(), _DB_DUMP))
+            elif not _ZA_VOLANI.match(maska, m.end()):
+                nalezy.append((m.start(), _DB_METODA_JMENEM))
+            continue
+        if pr.endswith(("{", ",", ";", "}")) and (_DEFINICE_METODY.match(maska, m.end())
+                                                 or _ZA_FUNKCI.match(maska, m.end())):
+            continue
+        nalezy.append((m.start(), _DB_METODA_JMENEM))
+    for m in re.finditer(r"(?<![\w$])exec(?![\w$])", maska):
+        if pred(m.start()).endswith("."):
+            continue  # a member: the rule above
+        if not (pred(m.start()).endswith(("{", ",", ";", "}")) and (_DEFINICE_METODY.match(maska, m.end())
+                                                                    or _ZA_FUNKCI.match(maska, m.end()))):
+            nalezy.append((m.start(), _DB_METODA_JMENEM))
+    # Computed member access: called, or naming a method of the binding.
+    for m in re.finditer(r"(?<=[\w$)\]])\s*\[", maska):
+        slovo = re.search(r"([A-Za-z_$][\w$]*)$", pred(m.start()))
+        if slovo and slovo.group(1) in _REGEX_PO_SLOVE:  # `return [...]`: an array, not a member
+            continue
+        konec = _par(maska, m.end() - 1)
+        klic = text[m.end():konec - 1].strip()
+        if _SKRYVA_VOLANI.match(maska, konec):
+            nalezy.append((m.start(), _SKRYTE_VOLANI))
+        elif _LITERAL.fullmatch(klic) and _js_text(klic[1:-1]) in _DB_METODY:
+            nalezy.append((m.start(), _DB_TVAR))
+    for m in re.finditer(r"(?<![\w$.])Reflect(?![\w$])|(?<![\w$])env\s*\[", maska):
+        nalezy.append((m.start(), _SKRYTE_VOLANI))
+    # env as a whole handed to something that lists or copies it.
+    aliasy = "|".join(sorted(re.escape(a) for a in _aliasy_env(maska)))
+    # Before the name: not a member (`a.env`), but the dots of a spread are no member.
+    cely = rf"(?:(?:context|ctx)\s*\.\s*env|(?:(?<=\.\.\.)|(?<![\w$.]))(?:{aliasy}))(?![\w$])(?!\s*\.)"
+    for m in re.finditer(r"(?<![\w$.])(?:Object|JSON)\s*\.\s*[A-Za-z]+\s*\(", maska):
+        if re.search(cely, maska[m.end():_par(maska, m.end() - 1)]):
+            nalezy.append((m.start(), _ENV_VYCET))
+    for m in re.finditer(rf"\.\.\.\s*{cely}|(?<![\w$])in\s+{cely}\s*\)", maska):
+        nalezy.append((m.start(), _ENV_VYCET))
+    return nalezy
+
+
 def _zkontroluj_sql(root: Path) -> tuple[list[str], list[str]]:
     """(chyby, výjimky mimo-uzivatele that were honoured)."""
     chyby: list[str] = []
     vyjimky: list[str] = []
     s_uzivatelem = _tabulky_s_uzivatelem(root)
     objednavky = _objednavky_predplatneho(root)
-    konstanty = _konstanty(root)
+    konstanty = _Konstanty(root)
     for path in _soubory(root, root, (".js", ".mjs")):
         rel = _rel(root, path)
-        if rel.startswith("web/"):
+        if rel.startswith("web/") or rel in HRANICE_SABLONY:
             continue
         text = path.read_text(encoding="utf-8", errors="replace")
-        maska = _maska(text)
+        maska, regexy, nejasne = _rozbor(text)
         radky = text.splitlines()
         objekty, jmena = _z_pozadavku(maska, text)
-        for m in re.finditer(r"\bDB\s*\.\s*exec\s*\(", maska):
-            chyby.append(f"{rel}:{_radek(text, m.start())}: DB.exec() spouští SQL bez parametrů — "
-                         "použij prepare(\"…\").bind(…).")
+        for pozice, druh in nejasne:
+            chyby.append(f"{rel}:{_radek(text, pozice)}: {_NEJASNE[druh]}")
+        for pozice, duvod in _pristup_k_db(maska, text, regexy):
+            chyby.append(f"{rel}:{_radek(text, pozice)}: {duvod}")
         for m in re.finditer(r"\.\s*bind\s*\(", maska):
             argumenty = text[m.end():_par(maska, m.end() - 1) - 1]
             zdroj = _id_z_pozadavku(argumenty, objekty, jmena)
@@ -673,14 +1292,15 @@ def _zkontroluj_sql(root: Path) -> tuple[list[str], list[str]]:
             arg, _ = _argument(text, m.end())
             radek = _radek(text, m.start())
             kde = f"{rel}:{radek}"
-            sql, problem = _sql_z_argumentu(arg, konstanty, rel in IDENTIFIKATORY_SMI)
+            sql, problem = _sql_z_argumentu(arg, konstanty.v(rel, m.start()), rel in IDENTIFIKATORY_SMI)
             if problem:
                 chyby.append(f"{kde}: {problem}")
                 continue
+            sql = _bez_komentaru(sql)
             for zapis in _chranene_zapisy(rel, sql, objednavky):
-                chyby.append(f"{kde}: {zapis} — účty, přihlášení, předplatné a platby zapisuje jen šablona "
+                chyby.append(f"{kde}: {zapis} — účty, přihlášení, předplatné, platby a záznamy o e-mailech zapisuje jen šablona "
                              "(přihlášení, platební workflow); kód produktu je jen čte.")
-            dotcene = {t.lower() for t in _TABULKA.findall(sql)} & s_uzivatelem
+            dotcene = _jmena_v_sql(sql) & s_uzivatelem
             if dotcene and not re.search(r"\buzivatel_id\b", sql):
                 if _vyjimka_u(radky, radek):
                     vyjimky.append(f"{kde}: mimo-uzivatele ({', '.join(sorted(dotcene))})")
@@ -780,7 +1400,6 @@ _URL_VOLANI = re.compile(r"(?i)\bsetAttribute(?:NS)?\s*\([^,()]*?[\"'](?:href|sr
                          r"[\"']\s*,\s*" + _URL_HODNOTA
                          + r"|\blocation\s*(?:\.\s*(?:assign|replace)\s*\(\s*|=\s*)" + _URL_HODNOTA
                          + r"|\bwindow\s*\.\s*open\s*\(\s*" + _URL_HODNOTA)
-_JS_ESCAPE = re.compile(r"\\x([0-9a-fA-F]{2})|\\u\{([0-9a-fA-F]{1,6})\}|\\u([0-9a-fA-F]{4})")
 
 
 def _skriptova_adresa(hodnota: str) -> bool:
@@ -790,7 +1409,7 @@ def _skriptova_adresa(hodnota: str) -> bool:
     v = hodnota.strip()
     if len(v) >= 2 and v[0] in "\"'`" and v[-1] == v[0]:
         v = v[1:-1]
-    v = _JS_ESCAPE.sub(lambda m: chr(int(m.group(1) or m.group(2) or m.group(3), 16)), v)
+    v = _js_text(v)  # as the engine reads the string
     v = html.unescape(v)
     v = re.sub(r"[\x00-\x20]", "", v).lower()
     return v.startswith(("javascript:", "vbscript:"))
@@ -899,21 +1518,51 @@ def inline_skripty(root: Path | None = None) -> list[str]:
 # absolute path, a drive letter, a URL with a scheme or a "../" leading out
 # of the repository is refused, and so is one the check cannot read (built
 # from a variable). Packages only when the repository declares them.
+#
+# This is a sieve over the source text, and the source is not what the
+# bundler reads: a JS string decodes its escapes, and an identifier may be
+# spelled with them too — a pattern sees one thing, the bundler another.
+# So a specifier holding any backslash, and server code holding one outside
+# a string, comment or regex, is refused outright instead of decoded: no
+# server file of the templates or the products needs either, and a decoder
+# that misses one form is the hole again. On the mini PC the last word is
+# not this sieve but the bundler itself (uat_kontrola.vstupy_bundlu_mimo:
+# every file esbuild actually loads must lie inside the product).
 
-_SERVEROVE = (".js", ".mjs", ".cjs", ".ts", ".mts", ".jsx", ".tsx")
+_SERVEROVE = (".js", ".mjs", ".cjs", ".ts", ".mts", ".cts", ".jsx", ".tsx")
+# What the rest of this check reads as server code. wrangler bundles and
+# routes .ts, .tsx and .jsx too, and every other rule here (login, SQL,
+# keys, AI) looked only at .js and .mjs — a handler named .ts passed them
+# all (audit 12. 12. 2026, C-01). Refusing the other suffixes is cheaper
+# and surer than teaching every rule TypeScript; no template or product
+# uses them.
+_SERVEROVE_CTENE = (".js", ".mjs")
 _SCHEMATA_SMI = {"node", "cloudflare"}
+_RIDICI_ZNAKY = re.compile(r"[\x00-\x1f\x7f]")
 
 
 def _cil_importu(rel: str, spec: str, balicky: set[str]) -> str | None:
-    """Why this specifier may not be bundled, or None when it may."""
+    """Why this specifier may not be bundled, or None when it may. `spec`
+    is the literal as written in the source, escapes undecoded."""
     import posixpath
     from urllib.parse import unquote
 
-    s = unquote(spec.strip()).replace("\\", "/")
+    if "\\" in spec:
+        return "zpětné lomítko nebo escape v cestě (bundler ji čte jinak, než jak je napsaná)"
+    if _RIDICI_ZNAKY.search(spec):
+        return "řídicí znak v cestě"
+    s = unquote(spec.strip())
+    if "\\" in s or _RIDICI_ZNAKY.search(s):
+        return "zakódované zpětné lomítko nebo řídicí znak v cestě"
     s = re.split(r"[?#]", s, maxsplit=1)[0]
     if not s:
         return "prázdná cesta"
     schema = re.match(r"^([A-Za-z][A-Za-z0-9+.\-]*):", s)
+    if schema and s.lower().startswith("cloudflare:workers"):
+        # Its `env` carries every binding outside any request — the raw
+        # database too, read at module load before the template's guard ever
+        # ran (tried on the local runtime, 13. 12. 2026).
+        return "modul cloudflare:workers dává vazby mimo požadavek, i databázi bez hranice šablony"
     if schema:
         return None if schema.group(1).lower() in _SCHEMATA_SMI else "cesta se schématem nebo písmenem disku"
     if s.startswith("/"):
@@ -961,6 +1610,81 @@ def _vstupy_balicku(root: Path) -> list[Path]:
     return vstupy
 
 
+# What functions/ may hold. wrangler turns every .js/.mjs/.ts/.tsx/.jsx
+# under it into a route, and a web/_worker.js switches Pages to advanced
+# mode, where functions/ — the template's _middleware.js with its checks of
+# origin, sessions and limits — is ignored altogether (audit 12. 12. 2026,
+# C-01). So an allowlist, not a list of what to fear: code the rules above
+# read (.js, .mjs) and data (.json), routes only under api/ plus the
+# template's root middleware. Every live product already fits it.
+_FUNKCE_PRIPONY = {".js", ".mjs", ".json"}
+_FUNKCE_MIMO_API = {"functions/_middleware.js"}
+# What an import may take from functions/ although everything else there is
+# a route: wrangler makes one only of .js/.mjs/.ts/.tsx/.jsx, bundles .json
+# as a value and .txt as a text module (a string, also when it holds code;
+# Pages takes no module rules of the project's own that would change it).
+# Only these two — the test runs a .txt with code in it on the pinned
+# wrangler. This is the import alone: a .txt lying in functions/ is still
+# refused by _FUNKCE_PRIPONY.
+_DATA_VEDLE_TRASY = {".json", ".txt"}
+
+
+def _smi_do_balicku(rel: str) -> bool:
+    """Whether a file the bundle pulls in lies where uat_kontrola's copy for
+    the local run has it (_KOPIE_SLOZKY there): the three folders of a Pages
+    project, or a .js/.mjs module in the repository's root. Anything else
+    would build in CI and not on the mini PC — said here, the builder hears
+    it at once."""
+    casti = rel.split("/")
+    if len(casti) == 1:
+        return re.fullmatch(r"[A-Za-z0-9_][\w\-]*\.m?js", casti[0]) is not None
+    return casti[0] in ("functions", "web", "db")
+
+
+def _zkontroluj_serverove_soubory(root: Path) -> list[str]:
+    chyby: list[str] = []
+    funkce = root / "functions"
+    for path in sorted(funkce.rglob("*")) if funkce.is_dir() else []:
+        if not path.is_file() or set(path.relative_to(root).parts) & _PRESKOCIT_ADRESARE:
+            continue
+        rel = _rel(root, path)
+        if path.suffix.lower() not in _FUNKCE_PRIPONY:
+            chyby.append(f"{rel}: ve functions/ smí být jen .js, .mjs a data .json — jinou příponu wrangler "
+                         "přibalí nebo z ní udělá adresu, ale kontroly CI ji nečtou.")
+        elif not rel.startswith("functions/api/") and rel not in _FUNKCE_MIMO_API:
+            chyby.append(f"{rel}: serverový kód patří do functions/api/ (mimo ni jen middleware šablony).")
+    worker = root / "web" / "_worker.js"
+    if worker.exists():
+        chyby.append("web/_worker.js: Worker v pokročilém režimu Pages vypne functions/ i s middlewarem "
+                     "šablony — produkt ho mít nesmí.")
+    return chyby
+
+
+# Files that tell a module resolver where an import "really" leads. Each
+# resolver reads them its own way — esbuild prefers package.json "browser",
+# Node's resolve (which wrangler runs again for .txt/.html/.bin/.wasm
+# imports) takes "main", either may honour "exports"/"imports" or tsconfig
+# paths — so a folder with one can send the same import to a different file
+# in every tool, and a gate that asks one tool learns nothing about the
+# other (revision of #443, round 2). No template or live product has any
+# in its web/, functions/ or db/.
+_RESOLVER_CTE = {"package.json", "tsconfig.json", "jsconfig.json", "node_modules"}
+
+
+def _zkontroluj_resolver(root: Path) -> list[str]:
+    chyby: list[str] = []
+    for slozka in ("web", "functions", "db"):
+        for kde, adresare, soubory in os.walk(root / slozka):
+            for jmeno in sorted(adresare + soubory):
+                if jmeno.lower() in _RESOLVER_CTE:
+                    rel = _rel(root, Path(kde) / jmeno)
+                    chyby.append(f"{rel}: podle tohohle souboru bundler a wrangler hledají moduly, každý jinak — "
+                                 "ve web/, functions/ a db/ ho produkt mít nesmí; importuj soubor jeho "
+                                 "skutečnou cestou.")
+            adresare[:] = [a for a in adresare if a.lower() not in _RESOLVER_CTE]
+    return chyby
+
+
 def _soubor_importu(root: Path, rel: str, spec: str) -> Path | None:
     """The repository file a relative specifier names, found the way the
     bundler finds it (as written, with a server suffix, index.*), or None."""
@@ -1005,10 +1729,44 @@ def _zkontroluj_importy(root: Path, balik: set[Path] | None = None) -> list[str]
             chyby.append(f"{rel}:{_radek(text, pozice)}: {co} — {duvod}; kód produktu smí přibalit jen "
                          "soubory vlastního repozitáře.")
 
-        def dalsi(spec: str) -> None:
+        if path.suffix.lower() not in _SERVEROVE_CTENE:
+            chyby.append(f"{rel}: přibalený serverový soubor s příponou {path.suffix} — kontroly CI čtou "
+                         "jen .js a .mjs; napiš ho jako .js.")
+        if not _smi_do_balicku(rel):
+            chyby.append(f"{rel}: přibalený serverový soubor mimo functions/, web/, db/ a .js/.mjs v kořeni "
+                         "repa — lokální běh dostane jen tyhle cesty; přesuň ho tam.")
+        # wrangler's `assets:` imports copy a whole folder into the served
+        # site; no product uses them. Raw text and decoded escapes, wherever
+        # it stands: no masking decides whether this is code.
+        if "assets:" in text or "assets:" in _js_text(text):
+            chyby.append(f"{rel}: „assets:“ v serverovém kódu — wrangler by do webu zkopíroval celou složku; "
+                         "produkt ho nesmí použít.")
+        # Outside strings, comments and regexes a backslash is only an
+        # escaped identifier — `require(…)` is require to the bundler
+        # and invisible to every pattern below.
+        escape = maska.find("\\")
+        if escape >= 0:
+            chyby.append(f"{rel}:{_radek(text, escape)}: escape (\\u…) v kódu mimo řetězec — jméno, které "
+                         "kontrola nepřečte; napiš ho obyčejnými písmeny.")
+
+        def dalsi(spec: str, pozice: int) -> None:
             cil = _soubor_importu(root, rel, spec)
-            if cil is not None:
-                fronta.append(cil)
+            if cil is None:
+                return
+            cil_rel = _rel(root, cil)
+            sablona = rel in HRANICE_SABLONY | SUROVA_D1_SMI | SABLONA_VOLA
+            if cil_rel == "d1_hranice.js" and not sablona:
+                nalez(pozice, "databázi bez hranice (d1_hranice.js) bere jen kód šablony, který zapisuje "
+                      "účty, platby a kredity — produkt používá env.DB", spec)
+            elif not sablona and cil_rel in SUROVA_D1_SMI:
+                nalez(pozice, "tenhle modul šablony zapisuje účty, platby nebo kredity za účet, který mu "
+                      "volající předá — volá ho jen kód šablony; produkt používá jeho /api/… trasu", spec)
+            # (Data beside a route is no route: nothing in it runs — _DATA_VEDLE_TRASY.)
+            elif (not sablona and cil_rel.startswith("functions/")
+                  and cil.suffix.lower() not in _DATA_VEDLE_TRASY):
+                nalez(pozice, "soubor z functions/ je trasa — import by ji spustil s identitou, kterou "
+                      "podstrčí volající; sdílený kód patří do souboru v kořeni repa (spolecne.js)", spec)
+            fronta.append(cil)
 
         # Static forms: `… from "x"` (import and export) and `import "x"`.
         for m in re.finditer(r"\bfrom\s*([\"'])|\bimport\s*([\"'])", maska):
@@ -1020,7 +1778,7 @@ def _zkontroluj_importy(root: Path, balik: set[Path] | None = None) -> list[str]
             if duvod:
                 nalez(m.start(), duvod, spec)
             else:
-                dalsi(spec)
+                dalsi(spec, m.start())
         # Calls with a path: import(…), require(…), new URL(…, import.meta.url).
         for m in re.finditer(r"\bimport\s*\(|\brequire\s*\(|\bnew\s+URL\s*\(", maska):
             if m.group(0).startswith("new"):
@@ -1039,7 +1797,7 @@ def _zkontroluj_importy(root: Path, balik: set[Path] | None = None) -> list[str]
             if duvod:
                 nalez(m.start(), duvod, spec)
             else:
-                dalsi(spec)
+                dalsi(spec, m.start())
     if balik is not None:
         balik |= videno
     return chyby
@@ -1228,13 +1986,176 @@ def _zkontroluj_ai(root: Path) -> list[str]:
             if m:
                 chyby.append(f"{_rel(root, path)}:{_radek(text, m.start())}: {nazev} — AI smí produkt volat jen "
                              "přes AI bránu firmy (SimteGen.ai, modul AI), nikdy poskytovatele napřímo.")
-        if path.relative_to(root).as_posix() in _AI_MODUL_SOUBORY:
+        if path.relative_to(root).as_posix() in _AI_MODUL_SOUBORY | HRANICE_SABLONY:
             continue
         for nazev, vzor in _AI_BRANA_MIMO_MODUL:
             m = vzor.search(text)
             if m:
                 chyby.append(f"{_rel(root, path)}:{_radek(text, m.start())}: {nazev} — bránu volá jen modul AI "
                              "(ai.js); stránka používá SimteGen.ai, server /api/ai/*.")
+    return chyby
+
+
+# The guard can only judge what reaches it unchanged. The database client
+# serialises a query with the runtime's built-ins (JSON, Array, iterators…),
+# so zamek.js locks them — and it has to run before any of the product's
+# code, or a product module's top level could swap them first. Each module
+# of the bundle is evaluated in import order, so the line below, first in
+# every file under functions/, puts zamek.js ahead of everything else.
+_ZAMEK_PRVNI = re.compile(r"\s*import\s*([\"'])")
+
+
+# Reading the account from what the product's middleware put into
+# context.data: the field itself, a computed key, or a destructuring of data
+# that names it. Assigning to it (clearing the product's view) is no read.
+_ZE_DAT_PRODUKTU = re.compile(
+    r"\bdata\s*(?:\?\.|\.)\s*uzivatel\b(?!\s*=[^=])|\bdata\s*(?:\?\.)?\s*\["
+    r"|\{[^{}]*\buzivatel\b[^{}]*\}\s*=\s*(?:context\s*\.\s*)?data\b")
+
+
+# `import { a, b as c } from "x"`, `import * as n from "x"`, `import d from
+# "x"`, `export { a } from "x"`, `export * from "x"`, and `import "x"` (no
+# clause) — read on the masked text, so strings and comments are blank.
+_KLAUZULE_IMPORTU = re.compile(
+    r"\b(import|export)\s*((?:type\s+)?(?:[A-Za-z_$][\w$]*\s*(?:,\s*)?)?"
+    r"(?:\*\s*(?:as\s+[A-Za-z_$][\w$]*)?|\{[^{}]*\})?)\s*from\s*([\"'])|\bimport\s*([\"'])")
+
+
+def _jmena_klauzule(klauzule: str) -> set[str]:
+    """The names a clause takes from the module: `*` for a namespace or
+    export-all, `default` for a default import, the exported name of each
+    `a as b`."""
+    jmena: set[str] = set()
+    k = klauzule.strip()
+    if k.startswith("type "):
+        k = k[5:]
+    if "*" in k.split("{", 1)[0]:
+        jmena.add("*")
+    zavorky = re.search(r"\{([^}]*)\}", k)
+    if zavorky:
+        for polozka in zavorky.group(1).split(","):
+            casti = polozka.split()
+            if casti:
+                jmena.add(casti[0])
+    pred = k.split("{", 1)[0].split("*", 1)[0].strip().rstrip(",").strip()
+    if pred and re.fullmatch(r"[A-Za-z_$][\w$]*", pred):
+        jmena.add("default")
+    return jmena
+
+
+def _importy_sablony(root: Path, rel: str, text: str) -> list[str]:
+    """A module of the template that holds the real binding (or the
+    boundary) taking from a module that is not the template's more than
+    Z_PRODUKTU_SMI allows."""
+    maska = _maska(text)
+    vlastni = HRANICE_SABLONY | SUROVA_D1_SMI | SABLONA_VOLA | MODULY_SABLONY
+    chyby: list[str] = []
+
+    def cizi(spec: str) -> str | None:
+        cil = _soubor_importu(root, rel, spec)
+        if cil is None:
+            return None
+        cil_rel = _rel(root, cil)
+        return None if cil_rel in vlastni else cil_rel
+
+    def nalez(pozice: int, cil_rel: str, co: str) -> None:
+        chyby.append(f"{rel}:{_radek(text, pozice)}: kód šablony se skutečnou databází bere z modulu "
+                     f"produktu {cil_rel} {co} — smí jen pomůcky odpovědi "
+                     f"({', '.join(sorted(Z_PRODUKTU_SMI.get(cil_rel, set()) - {'*'})) or 'nic'}); "
+                     "čas, tokeny a tabulky účtu bere z d1_hranice.js.")
+
+    prectene = set()
+    for m in _KLAUZULE_IMPORTU.finditer(maska):
+        uvozovka = m.end() - 1
+        prectene.add(uvozovka)
+        spec, _ = _retezec(text, maska, uvozovka)
+        cil_rel = cizi(spec) if spec is not None else None
+        if cil_rel is None:
+            continue
+        jmena = _jmena_klauzule(m.group(2)) if m.group(1) else set()
+        if not m.group(1):
+            nalez(m.start(), cil_rel, "import bez jmen")
+            continue
+        navic = jmena - Z_PRODUKTU_SMI.get(cil_rel, set())
+        if navic or not jmena:
+            nalez(m.start(), cil_rel, ", ".join(sorted(navic)) or "celý modul")
+    # A `from "x"` the strict pattern above did not read: unknown names, so
+    # the same finding when x is the product's.
+    for m in re.finditer(r"\bfrom\s*([\"'])", maska):
+        if m.end() - 1 not in prectene:
+            spec = _retezec(text, maska, m.end() - 1)[0]
+            cil_rel = cizi(spec) if spec is not None else None
+            if cil_rel is not None:
+                nalez(m.start(), cil_rel, "importem, který kontrola nepřečte")
+    for m in re.finditer(r"\bimport\s*\(", maska):
+        zacatek = m.end() + len(maska[m.end():]) - len(maska[m.end():].lstrip())
+        spec = _retezec(text, maska, zacatek)[0] if zacatek < len(maska) and maska[zacatek] in "\"'`" else None
+        cil_rel = cizi(spec) if spec is not None else None
+        if cil_rel is not None:
+            nalez(m.start(), cil_rel, "dynamickým importem")
+    return chyby
+
+
+def _ocekavany_zamek(rel: str) -> str:
+    import posixpath
+
+    cesta = posixpath.relpath("zamek.js", posixpath.dirname(rel))
+    return cesta if cesta.startswith("../") else "./" + cesta
+
+
+def _zkontroluj_hranici_d1(root: Path, balik: set[Path]) -> list[str]:
+    """The template's runtime boundary of the database, where the product
+    has it (zamek.js in its root — kontroly_ze_sablony requires it of every
+    product with a database)."""
+    if not (root / "zamek.js").is_file():
+        return []
+    chyby: list[str] = []
+    for path in _soubory(root, root / "functions", _SERVEROVE_CTENE):
+        rel = _rel(root, path)
+        text = path.read_text(encoding="utf-8", errors="replace")
+        maska = _maska(text)
+        ocekavany = _ocekavany_zamek(rel)
+        # A hashbang line is no statement: the lock may follow it.
+        m = _ZAMEK_PRVNI.match(maska, maska.find("\n") + 1 if maska.startswith("#!") else 0)
+        spec = _retezec(text, maska, m.end() - 1)[0] if m else None
+        if spec != ocekavany:
+            chyby.append(f"{rel}:1: první řádek musí být import \"{ocekavany}\"; — zámek šablony musí "
+                         "proběhnout dřív než jakýkoli kód produktu, jinak databázová hranice nevidí, "
+                         "co se doopravdy posílá.")
+    for path in sorted(balik):
+        rel = _rel(root, path)
+        # (The root middleware is left out: it runs the product's
+        # middleware_produktu.js by design, after the guard is in place.)
+        if rel in SUROVA_D1_SMI | SABLONA_VOLA | MODULY_SABLONY:
+            chyby += _importy_sablony(root, rel, path.read_text(encoding="utf-8", errors="replace"))
+        if rel in SUROVA_D1_SMI | SABLONA_VOLA:
+            text = path.read_text(encoding="utf-8", errors="replace")
+            for m in _ZE_DAT_PRODUKTU.finditer(_maska(text)):
+                chyby.append(f"{rel}:{_radek(text, m.start())}: kód šablony bere přihlášený účet "
+                             "z uzivatelSablony(context) — context.data.uzivatel nastavuje middleware "
+                             "produktu.")
+        if rel in HRANICE_SABLONY | SUROVA_D1_SMI:
+            continue
+        text = path.read_text(encoding="utf-8", errors="replace")
+        m = re.search(r"databazeSablony", text)
+        if m:
+            chyby.append(f"{rel}:{_radek(text, m.start())}: databazeSablony je jen pro kód šablony — "
+                         "produkt zapisuje přes env.DB, kterou hlídá hranice šablony.")
+    produktu = root / "middleware_produktu.js"
+    if produktu.is_file():
+        text = produktu.read_text(encoding="utf-8", errors="replace")
+        m = re.search(r"\bexport\b[^;{]*\bonRequest[A-Z]\w*", _maska(text))
+        if m:
+            chyby.append(f"middleware_produktu.js:{_radek(text, m.start())}: kořenový middleware šablony "
+                         "předává dál jen onRequest — middleware pro jednu metodu (onRequestPost…) by "
+                         "se tiše nespustil; rozhoduj podle context.request.method.")
+    try:
+        balicek = json.loads((root / "package.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        balicek = None
+    if isinstance(balicek, dict) and "sideEffects" in balicek:
+        chyby.append("package.json: „sideEffects“ dovolí bundleru vynechat import zámku šablony — "
+                     "produkt ho nastavovat nesmí.")
     return chyby
 
 
@@ -1253,8 +2174,10 @@ def zkontroluj_vse(root: Path | None = None, manifest: dict | None = None,
     importy = _zkontroluj_importy(root, balik)
     chyby = (_zkontroluj_pristup(root, manifest) + sql_chyby
              + _zkontroluj_web(root, preskocit) + _zkontroluj_hlavicky(root)
-             + _zkontroluj_hlaseni(root) + _zkontroluj_tajemstvi(root) + importy
-             + _zkontroluj_jmena(root, balik) + _zkontroluj_ai(root))
+             + _zkontroluj_hlaseni(root) + _zkontroluj_tajemstvi(root)
+             + _zkontroluj_serverove_soubory(root) + _zkontroluj_resolver(root) + importy
+             + _zkontroluj_jmena(root, balik) + _zkontroluj_ai(root)
+             + _zkontroluj_hranici_d1(root, balik))
     upozorneni = ([f"výjimky z filtru uzivatel_id (mimo-uzivatele): {len(vyjimky)}"] + vyjimky) if vyjimky else []
     return chyby, upozorneni
 
