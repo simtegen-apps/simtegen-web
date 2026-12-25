@@ -54,8 +54,9 @@ jobs:
       # workflow file, which only a person can change. The list below is
       # that list (py ops/otisky_vydani.py rewrites it); in a product's copy
       # it is never read.
-      # OTISK-KONTROLY 255c758bb6ffa0304ec5993646c69096025a5cb3ab2667aa6d4c8dcf60bb5b21  kontroly_ze_sablony.py
-      # OTISK-KONTROLY 9a809a12219fe8eae3ada419fa1a48d6c8e148a8e38f66e5d5e2f1404e28e4bf  bezpecnostni_kontrola.py
+      # OTISK-KONTROLY e1d3956c717af3710ce28a84c9042c199406e575ce364902b122c7ac532cde67  kontroly_ze_sablony.py
+      # OTISK-KONTROLY ab8df1039c8e26ae3c6ff865994cc940176052845539a02c6820811ab789b6c2  bezpecnostni_kontrola.py
+      # OTISK-KONTROLY a17016d61688a722034ea0e1326ef8c60691d8d1461ab747d57c275e006e2bdd  otisky_sablony.json
       - name: Kontroly ze sablony
         working-directory: ${{ runner.temp }}
         env:
@@ -67,7 +68,7 @@ jobs:
           git clone -q --depth 1 --branch main "https://github.com/$SABLONA.git" kontroly-sablony
           cd kontroly-sablony
           grep -E '^ *# OTISK-KONTROLY [0-9a-f]{64}  [A-Za-z0-9_.]+$' .github/workflows/deploy.yml | sed -E 's/^ *# OTISK-KONTROLY //' > "$RUNNER_TEMP/otisky-kontrol" || true
-          for f in kontroly_ze_sablony.py bezpecnostni_kontrola.py; do
+          for f in kontroly_ze_sablony.py bezpecnostni_kontrola.py otisky_sablony.json; do
             grep -q "  $f\$" "$RUNNER_TEMP/otisky-kontrol" || { echo "::error::Sablona nema otisk $f."; exit 1; }
           done
           sha256sum --check --strict "$RUNNER_TEMP/otisky-kontrol"
@@ -141,9 +142,10 @@ jobs:
             -o -name wrangler.json -o -name wrangler.jsonc -o -name .nvmrc -o -name .node-version \) \
             -exec rm -f {} +
 
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 20
+          package-manager-cache: false
 
       # Outside the checkout and without install scripts, one exact version
       # from the lockfile (integrity hashes). The lockfile is data from the
@@ -166,31 +168,47 @@ jobs:
           echo "$w/node_modules/.bin" >> "$GITHUB_PATH"
 
       # Projekt se jmenuje po repozitari, takze sablona nepotrebuje zadnou
-      # per-produkt parametrizaci. Create je idempotentni diky "|| true" —
-      # kdyz projekt existuje, wrangler si postezuje a jede se dal.
+      # per-produkt parametrizaci. Existujici projekt je v poradku (create
+      # pak hlasi "already exists"); kazda jina chyba — napr. jmeno, ktere
+      # Cloudflare odmitne — zastavi nasazeni hned a nahlas. Drive ji spolklo
+      # "|| true" a ukazala se az o krok dal jako "Project not found".
       - name: Zajisti Pages projekt
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           PROJECT: ${{ github.event.repository.name }}
-        run: wrangler pages project create "$PROJECT" --production-branch=main || true
+        run: |
+          set -uo pipefail
+          if vystup=$(wrangler pages project create "$PROJECT" --production-branch=main 2>&1); then
+            echo "$vystup"
+            exit 0
+          fi
+          echo "$vystup"
+          if echo "$vystup" | grep -qiE 'already exists|code: 8000002'; then
+            echo "Pages projekt $PROJECT už existuje — pokračuju."
+            exit 0
+          fi
+          echo "::error::Pages projekt $PROJECT se nepodařilo založit (důvod je výše) — nic se nenasazuje."
+          exit 1
 
       # "Nahlásit chybu" (functions/api/nahlasit.js) hands reports to the
       # firm as ENCRYPTED issues in this repo. The token is an org secret
       # (fine-grained, Issues: write on product repos); without it reports
       # are accepted and dropped. Production only — previews must never open
       # issues from test clicks.
+      # GitHub refuses a secret named GITHUB_*, so the org secret is
+      # SCHRANKA_ISSUES_TOKEN; in Pages it keeps the name the apps read.
       - name: Schranka (hlaseni jako sifrovane issues)
-        if: github.ref_name == 'main' && env.GITHUB_ISSUES_TOKEN != ''
+        if: github.ref_name == 'main' && env.SCHRANKA_TOKEN != ''
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           PROJECT: ${{ github.event.repository.name }}
-          GITHUB_ISSUES_TOKEN: ${{ secrets.GITHUB_ISSUES_TOKEN }}
+          SCHRANKA_TOKEN: ${{ secrets.SCHRANKA_ISSUES_TOKEN }}
           REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          printf '%s' "$GITHUB_ISSUES_TOKEN" | wrangler pages secret put GITHUB_ISSUES_TOKEN --project-name "$PROJECT"
+          printf '%s' "$SCHRANKA_TOKEN" | wrangler pages secret put GITHUB_ISSUES_TOKEN --project-name "$PROJECT"
           printf '%s' "$REPO" | wrangler pages secret put GITHUB_REPO --project-name "$PROJECT"
 
       # A build/* branch is deployed as a preview BEFORE the merge, and the
