@@ -156,9 +156,9 @@ html { scroll-padding-top: 72px; }
 /* Barvy produktů — z jejich produkt.css (generuje firemni_web.py). */
 .p-2 { --barva-produktu: #c2410c; }
 .p-3 { --barva-produktu: #2f6b43; }
-.p-4 { --barva-produktu: #a84300; }
+.p-4 { --barva-produktu: #2b5bd7; }
 @media (prefers-color-scheme: dark) {
   .p-2 { --barva-produktu: #f07a45; }
   .p-3 { --barva-produktu: #4fa36b; }
-  .p-4 { --barva-produktu: #f08a4b; }
+  .p-4 { --barva-produktu: #7fa2ff; }
 }
