@@ -14,8 +14,10 @@
 // sender from another, but a raw address in a cache key would be a stored
 // personal datum the form promises not to keep. Why a thrown error refuses:
 // a broken counter that lets everything through is exactly the moment a
-// flood would get in. An empty cache (match returns nothing, as on a
-// *.pages.dev host) is not an error and lets the message through.
+// flood would get in. A cache that does not keep what it was given counts
+// as broken too: on a *.pages.dev host the counter would stand at zero for
+// ever, so the form works only on the firm's own domain (like the template's
+// nahlasit.js).
 
 import { jsonOdpoved, zrcadliHlaseni, MAX_DELKA } from "../../schranka_sifra.js";
 
@@ -38,6 +40,7 @@ async function zapocti(cesta, strop) {
   await caches.default.put(klic, new Response(String(pocet + 1), {
     headers: { "Cache-Control": "max-age=3600" },
   }));
+  if (!(await caches.default.match(klic))) throw new Error("cache nic neuložila");
   return true;
 }
 

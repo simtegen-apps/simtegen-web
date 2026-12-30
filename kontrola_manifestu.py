@@ -207,11 +207,16 @@ def _zkontroluj_syntaxi() -> list[str]:
     rendered nothing for anyone. Syntax is not taste — a machine says it.
     Without node (never on CI, where wrangler needs it) the check is
     skipped, not failed: it must not block a builder's machine."""
-    import shutil
     import subprocess
     import tempfile
 
-    node = shutil.which("node")
+    try:
+        import vizualni_kontrola
+    except ModuleNotFoundError:
+        return ["syntaxi skriptů nejde zkontrolovat: chybí vizualni_kontrola.py — je součást šablony "
+                "(stavitel ho obnovuje při stavbě)."]
+
+    node = vizualni_kontrola.najdi_program("node")
     if not node:
         print("Kontrola syntaxe skriptů přeskočena: chybí node.")
         return []
@@ -385,12 +390,14 @@ def _bez_seo(path: Path, text: str) -> str:
     """web/index.html without the generated SEO block, for the scans: its
     canonical <link href="https://…"> is not a request, and nothing can
     hide in the block, because _zkontroluj_seo proves it equals the
-    generator. Only index.html — the one file that proof covers."""
-    if path != WEB / "index.html":
-        return text
+    generator. Only the files that proof covers: index.html, and a language
+    page carrying the generator's stamp (without it the page is the product's
+    own and is scanned whole)."""
     try:
         import vykresli_seo
     except ImportError:
+        return text
+    if path != WEB / "index.html" and not vykresli_seo.nase_stranka(path):
         return text
     return vykresli_seo.bez_bloku(text)
 

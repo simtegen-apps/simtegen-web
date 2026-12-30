@@ -110,8 +110,49 @@ JEN_APLIKACE = {"texty_moc"}
 # the support agent answers from it. The app word limit on it could never be
 # met (a whole help page within 50 words) — build 18 spent six rounds on it
 # and tried to edit the generator (16. 11. 2026). Only the limit; overflow,
-# contrast and the rest still apply to it.
-TEXTOVE_STRANKY = {"napoveda.html"}
+# contrast and the rest still apply to it. The language pages
+# (vykresli_seo.STRANKY_JAZYKU) too: a shop window with the store's whole
+# description, for a reader who cannot see the app in their language yet.
+TEXTOVE_STRANKY = {"napoveda.html", "en.html"}
+
+
+# Programs come from PATH only (najdi_program) — for this process and,
+# through the environments below, for everything it starts.
+_BEZ_AKTUALNI_SLOZKY = {"NoDefaultCurrentDirectoryInExePath": "1"}
+os.environ.update(_BEZ_AKTUALNI_SLOZKY)
+
+
+def najdi_program(jmeno: str) -> str | None:
+    """The absolute path of a program, or None: only from the absolute
+    folders of PATH outside the working directory, the same on Windows and
+    Linux — a tool is the machine's, never the product's."""
+    if os.path.isabs(jmeno):
+        return jmeno if os.path.isfile(jmeno) else None
+    if not re.fullmatch(r"[\w.+-]+", jmeno):
+        return None
+    # On Windows a program has an extension of PATHEXT: npm puts a shell
+    # script "npx" beside npx.cmd, and that one does not start.
+    pripony = [""]
+    if os.name == "nt":
+        pripony = [p for p in os.environ.get("PATHEXT", ".COM;.EXE;.BAT;.CMD").split(";") if p.startswith(".")]
+        if jmeno.lower().endswith(tuple(p.lower() for p in pripony)):
+            pripony = [""]
+    tady = os.path.normcase(os.path.realpath(os.getcwd()))
+    for slozka in os.environ.get("PATH", "").split(os.pathsep):
+        slozka = slozka.strip().strip('"')
+        if not os.path.isabs(slozka):
+            continue
+        try:
+            if (os.path.dirname(tady) != tady  # the root of a drive holds everything
+                    and os.path.commonpath([os.path.normcase(os.path.realpath(slozka)), tady]) == tady):
+                continue
+        except ValueError:  # another drive
+            pass
+        for pripona in pripony:
+            cesta = os.path.join(slozka, jmeno + pripona)
+            if os.path.isfile(cesta) and os.access(cesta, os.X_OK):
+                return cesta
+    return None
 
 
 def je_web_firmy(root: Path) -> bool:
@@ -121,7 +162,7 @@ def je_web_firmy(root: Path) -> bool:
     repo = os.environ.get("GITHUB_REPOSITORY", "")
     if not repo:
         try:
-            repo = subprocess.run(["git", "-C", str(root), "remote", "get-url", "origin"],
+            repo = subprocess.run([najdi_program("git") or "git", "-C", str(root), "remote", "get-url", "origin"],
                                   capture_output=True, text=True, timeout=10).stdout.strip()
         except (OSError, subprocess.SubprocessError):
             return False
@@ -134,7 +175,7 @@ def najdi_prohlizec() -> str | None:
         return os.environ["PROHLIZEC"]
     for jmeno in ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser",
                   "chrome", "msedge", "microsoft-edge"):
-        cesta = shutil.which(jmeno)
+        cesta = najdi_program(jmeno)
         if cesta:
             return cesta
     for promenna, rel in (("ProgramFiles(x86)", r"Microsoft\Edge\Application\msedge.exe"),
@@ -722,15 +763,16 @@ _NEPRELOZENO = r"""
 
 
 def jazyky_stranky(stranka: Path) -> list[str]:
-    """What the page says it speaks (<meta name="simtegen-jazyky">), Czech
-    when it says nothing — the same reading as simtegen.js."""
+    """What the page says it speaks (<meta name="simtegen-jazyky">, or the
+    one language of a language page), Czech when it says nothing — the same
+    reading as simtegen.js."""
     import re
 
     try:
         html = stranka.read_text(encoding="utf-8", errors="replace")
     except OSError:
         return ["cs"]
-    m = re.search(r'<meta\s+name=["\']simtegen-jazyky["\']\s+content=["\']([^"\']*)["\']', html)
+    m = re.search(r'<meta\s+name=["\']simtegen-(?:jazyky|jazyk-stranky)["\']\s+content=["\']([^"\']*)["\']', html)
     return [j for j in re.split(r"[\s,]+", m.group(1)) if j] if m else ["cs"]
 _AKTIVNI = r"""
 (() => { const o = [...document.querySelectorAll('.obrazovka[id]')].find((e) =>
@@ -832,8 +874,9 @@ _PROSTREDI_PROHLIZECE = frozenset({
 
 
 def prostredi_prohlizece() -> dict[str, str]:
-    return {k: v for k, v in os.environ.items()
-            if k.upper() in _PROSTREDI_PROHLIZECE or k.upper().startswith(("LC_", "XDG_"))}
+    return {**{k: v for k, v in os.environ.items()
+               if k.upper() in _PROSTREDI_PROHLIZECE or k.upper().startswith(("LC_", "XDG_"))},
+            **_BEZ_AKTUALNI_SLOZKY}
 
 
 # Offline, by two locks (audit 12. 12. 2026, B-05). The resolver rule alone
@@ -1045,7 +1088,7 @@ def _ukazkovy_ucet(root: Path, zasobnik: contextlib.ExitStack) -> tuple[str, str
     if not ((root / "db").exists() and (root / "play" / "ukazka.json").exists()
             and (root / "wrangler.toml.sablona").exists()):
         return "produkt nemá databázi s ukázkovými daty"
-    npx = shutil.which("npx")
+    npx = najdi_program("npx")
     if npx is None:
         return "chybí Node.js (npx)"
     import uat_kontrola
@@ -1790,7 +1833,7 @@ def obchod(root: Path, vystup: Path) -> list[str]:
         if s_daty:
             import uat_kontrola
 
-            npx = shutil.which("npx")
+            npx = najdi_program("npx")
             if npx is None:
                 raise RuntimeError("ukázková data potřebují Node.js (npx) — na stroji chybí")
             zaklad = zasobnik.enter_context(uat_kontrola.api_produktu(root, npx))

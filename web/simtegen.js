@@ -118,6 +118,7 @@
       "sg.video": "Video: jak aplikace funguje",
       "sg.cena.oznameni": "Od {datum} se mění cena předplatného. Už zaplacené období se nemění; když se změnou nesouhlasíte, můžete předplatné do té doby ukončit.",
       "sg.rozumim": "Rozumím",
+      "sg.zasady_u_emailu": "Zásady zpracování údajů",
       "sg.pravni.oznameni": "Mění se {co}. Do dne účinnosti platí dosavadní znění.",
       "sg.pravni.dokument": "{co} — nové znění od {datum}: {zmena}",
       "sg.pravni.dokument_hned": "{co} — nové znění platí od zveřejnění verze {verze}: {zmena}",
@@ -272,6 +273,7 @@
       "sg.video": "Video: how the app works",
       "sg.cena.oznameni": "The subscription price changes on {datum}. A period already paid stays as it is; if you do not agree with the change, you can end the subscription before then.",
       "sg.rozumim": "Got it",
+      "sg.zasady_u_emailu": "Privacy policy",
       "sg.pravni.oznameni": "Changing: {co}. The current wording applies until the change takes effect.",
       "sg.pravni.dokument": "{co} — new wording from {datum}: {zmena}",
       "sg.pravni.dokument_hned": "{co} — new wording in force since the publication of version {verze}: {zmena}",
@@ -546,6 +548,9 @@
   }
   /* jazyk:konec */
 
+  var znackaStranky = doc.querySelector('meta[name="simtegen-jazyk-stranky"]');
+  var jazykStranky = znackaStranky ? znackaStranky.getAttribute("content") : null;
+
   function prijmiJazyk() {
     var meta = doc.querySelector('meta[name="simtegen-jazyky"]');
     produktJazyky = meta ? (meta.getAttribute("content") || "").split(/[\s,]+/).filter(Boolean) : ["cs"];
@@ -553,6 +558,12 @@
     try { parametr = new URLSearchParams(location.search).get("jazyk"); } catch (e) { /* old engine */ }
     // Web firmy (firemni_web.py): jazyk určuje stránka, ne prohlížeč ani uložená volba.
     jazyk = doc.documentElement.lang === "en" ? "en" : "cs";
+    // A language page (vykresli_seo.py: /en) is written in one language: the
+    // bars and the report form follow the page, not the visitor's browser.
+    if (jazykStranky) {
+      produktJazyky = [jazykStranky];
+      jazyk = jazykStranky;
+    }
     doc.documentElement.setAttribute("lang", jazyk);
   }
 
@@ -632,9 +643,30 @@
       odkazy.forEach(function (a) {
         var h = a.getAttribute("href") || "";
         var lomitko = h.charAt(0) === "/" ? "/" : "";
-        a.setAttribute("href", lomitko + PRAVNI_EN[h.slice(lomitko.length)]);
+        // Asked twice for one link (a link inside a node added with it), the
+        // second answer finds it in English already.
+        var en = PRAVNI_EN[h.slice(lomitko.length)];
+        if (en) a.setAttribute("href", lomitko + en);
       });
     });
+  }
+
+  // The policy right at the field where a newcomer types an e-mail: the
+  // sign-up's steps are counted from there, and the lawyer's condition
+  // (29. 12. 2026) is that the link is seen before the address is entered.
+  // Every product has it in the footer, but on a phone that is a screen
+  // below the field. Added here, so that it reaches a live product in the
+  // same refresh as the counting (functions/api/_middleware.js). `email` is
+  // the id of the login field in the template and in every product.
+  function zasadyUEmailu(koren) {
+    var email = koren.querySelector && koren.querySelector('input#email[type="email"]');
+    if (!email || (email.parentNode.querySelector('a[href$="zasady.html"], a[href$="privacy.html"]'))) return;
+    var radek = prvek("span", "napoveda sg-zasady");
+    var odkaz = prvek("a", "", tr("sg.zasady_u_emailu"));
+    odkaz.setAttribute("href", "zasady.html");
+    radek.appendChild(odkaz);
+    email.parentNode.insertBefore(radek, email.nextSibling);
+    pravniVJazyce(radek);
   }
 
   function nastavJazyk(j) {
@@ -823,6 +855,7 @@
     preloz(doc.body);
     preloz(doc.head);
     pravniVJazyce(doc.body);
+    zasadyUEmailu(doc.body);
     Array.prototype.forEach.call(doc.querySelectorAll("[data-prepinac-jazyka]"), prepinacJazyka);
     Array.prototype.forEach.call(doc.querySelectorAll("[data-vyrobce]"), vyrobce);
     vyrobceDoPaticky(doc);
@@ -835,6 +868,7 @@
             if (u.nodeType !== 1) return;
             preloz(u);
             pravniVJazyce(u);
+            zasadyUEmailu(u);
             if (u.matches && u.matches("[data-prepinac-jazyka]")) prepinacJazyka(u);
             if (u.matches && u.matches("[data-vyrobce]")) vyrobce(u);
             vyrobceDoPaticky(u);
@@ -1460,13 +1494,13 @@
         // One column, each document a block with its own links: side by side
         // (flex-wrap) the links of one document ended up beside the summary
         // of the other on a tablet (the review of GateLog's build 32).
-        // On a phone (styl.css, 767 px) it starts folded: the whole notice
-        // covered the screen at every load until its day, for weeks, since
-        // "Rozumím" is not stored (the owner, 27. 12. 2026). Folded it still
-        // says what the terms promise — which document, from when, both
-        // wordings one tap away, and word for word the right to terminate;
-        // the summaries and the full header wait for "Zobrazit celé".
-        // Wider screens never see the short form.
+        // It starts folded: the whole notice covered the phone's screen at
+        // every load until its day, for weeks, since "Rozumím" is not stored
+        // (the owner, 27. 12. 2026), and pushed the work down on a computer
+        // (29. 12. 2026). Folded it still says what the terms promise —
+        // which document, from when, both wordings one tap away, and word for
+        // word the right to terminate; the summaries and the full header wait
+        // for "Zobrazit celé".
         var p = prvek("div", "sg-pruh sg-pruh--zmena sg-pruh--dokumenty sg-pruh--sbaleno");
         p.setAttribute("role", "status");
         var hlava = prvek("div", "sg-pruh-hlava");
@@ -2500,6 +2534,9 @@
   if (window.fetch) {
     var fetchPuvodni = window.fetch;
     window.fetch = function (vstup, volby) {
+      if (uzZapocten(vstup, volby)) {
+        return Promise.resolve(new Response('{"ok":true}', { headers: { "Content-Type": "application/json" } }));
+      }
       var odpoved = fetchPuvodni.apply(window, arguments);
       try {
         var adresa = new URL(typeof vstup === "string" ? vstup : (vstup && vstup.url) || String(vstup), location.href);
@@ -2515,6 +2552,60 @@
       return odpoved;
     };
   }
+
+  // One person, one visit: a language page counts its visitor itself
+  // (zapoctiStranku), and the app opened from there would report the same
+  // person's landing view again — from the product's own code, which the
+  // template never touches. Known only by where the browser came from —
+  // the address of a language page that did send its visit carries POCTENO;
+  // someone faster than that is counted by the app. Nothing is stored.
+  var POCTENO = "pocteno";
+  function uzZapocten(vstup, volby) {
+    try {
+      if (jazykStranky || !doc.referrer) return false;
+      var odkud = new URL(doc.referrer);
+      if (odkud.origin !== location.origin || !/^\/[a-z]{2}(\.html)?$/.test(odkud.pathname)
+          || odkud.searchParams.get(POCTENO) !== "1") return false;
+      var metoda = String((volby && volby.method) || (vstup && vstup.method) || "GET").toUpperCase();
+      var adresa = new URL(typeof vstup === "string" ? vstup : (vstup && vstup.url) || String(vstup), location.href);
+      return metoda === "POST" && adresa.origin === location.origin && adresa.pathname === "/api/navsteva";
+    } catch (e) { return false; }
+  }
+
+  // A language page: the label the visitor came with goes on into the app
+  // (the account is counted under it), and the visit is counted the way a
+  // product counts its landing screen — signed out only, once a load. The
+  // server reads the label from the address (Referer); a visitor without
+  // one gets the page's own, so those who came straight to /en show apart.
+  function oznacStranku(pocteno) {
+    var url = new URL(location.href);
+    if (pocteno) url.searchParams.set(POCTENO, "1"); else url.searchParams.delete(POCTENO);
+    if (url.href !== location.href) history.replaceState(history.state, "", url.href);
+  }
+
+  function zapoctiStranku() {
+    oznacStranku(false);  // a copied address with the mark is a new visit
+    var stitky = new URLSearchParams();
+    var zde = new URLSearchParams(location.search);
+    ["utm_source", "utm_campaign"].forEach(function (k) { if (zde.get(k)) stitky.set(k, zde.get(k)); });
+    if (!stitky.get("utm_source")) stitky.set("utm_source", "stranka-" + jazykStranky);
+    Array.prototype.forEach.call(doc.querySelectorAll("a[data-do-aplikace]"), function (a) {
+      var url = new URL(a.getAttribute("href"), location.href);
+      url.searchParams.delete("utm_source");
+      stitky.forEach(function (hodnota, k) { url.searchParams.set(k, hodnota); });
+      a.setAttribute("href", url.pathname + url.search);
+    });
+    kdoJsem().then(function (k) {
+      if (k.stav !== "odhlasen") return;
+      fetch("/api/navsteva", { method: "POST", headers: { "Content-Type": "application/json" },
+                               referrer: location.pathname + "?" + stitky.toString(),
+                               keepalive: true,  // sent even when the click leaves at once
+                               body: JSON.stringify({ stranka: "uvod" }) })
+        .catch(function () { /* not counted, nothing lost */ });
+      oznacStranku(true);
+    });
+  }
+  if (jazykStranky) doc.addEventListener("DOMContentLoaded", zapoctiStranku);
 
   // Google's page where a subscription is cancelled (in the Play app it
   // opens the store) — the same address as smazat.js PLAY_PREDPLATNE, the
