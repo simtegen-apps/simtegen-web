@@ -99,11 +99,7 @@
       "sg.hlaseni.offline": "Hlášení se nepodařilo odeslat — jste připojeni k internetu?",
       "sg.dny": { one: "den", few: "dny", many: "dne", other: "dní" },
       "sg.predplatit": "Předplatit",
-      "sg.predplatne": "Předplatné",
-      "sg.pruh.vyprselo": "Předplatné vypršelo. Data máte dál uložená — stáhnout si je, napsat nám i smazat " +
-        "účet můžete i teď. Pokračovat v práci půjde po zaplacení.",
-      "sg.pruh.zbyva": "Zkušební období: zbývá {pocet}{do}.",
-      "sg.pruh.do": " (do {datum})",
+      "sg.pruh.vyprselo": "Předplatné vypršelo. Data máte dál uložená a můžete si je stáhnout.",
       "sg.pruh.konci": "Zkušební období končí {kdy}.",
       "sg.dnes": "dnes",
       "sg.zitra": "zítra",
@@ -118,6 +114,7 @@
       "sg.video": "Video: jak aplikace funguje",
       "sg.cena.oznameni": "Od {datum} se mění cena předplatného. Už zaplacené období se nemění; když se změnou nesouhlasíte, můžete předplatné do té doby ukončit.",
       "sg.rozumim": "Rozumím",
+      "sg.zasady_u_emailu": "Zásady zpracování údajů",
       "sg.pravni.oznameni": "Mění se {co}. Do dne účinnosti platí dosavadní znění.",
       "sg.pravni.dokument": "{co} — nové znění od {datum}: {zmena}",
       "sg.pravni.dokument_hned": "{co} — nové znění platí od zveřejnění verze {verze}: {zmena}",
@@ -142,18 +139,16 @@
       "sg.smazat_play.popis": "Smazáním účtu se předplatné v Google Play nezruší — Google ho bude účtovat dál. Zrušte ho prosím v Google Play:",
       "sg.smazat_play.odkaz": "Spravovat předplatné v Google Play",
       "sg.smazat_play.ano": "Smazat účet i tak",
-      "sg.ukazka.pruh": "V účtu máte ukázková data — vymyšlené záznamy, ať je vidět, jak aplikace vypadá " +
-        "v provozu. Až si zapíšete vlastní, ukázku odstraňte.",
-      "sg.ukazka.odstranit": "Odstranit ukázková data",
+      "sg.ukazka.pruh": "V účtu máte ukázková data.",
+      "sg.ukazka.odstranit": "Odstranit ukázku",
       "sg.ukazka.odstranuji": "Odstraňuji…",
-      "sg.ukazka.ponechano": "Ukázková data jsme odstranili. Některé záznamy jsme nechali — od nahrání se změnily, " +
-        "nebo nešlo bezpečně poznat, že jsou ukázkové. Pokud je nechcete, smažte je ručně.",
+      "sg.ukazka.ponechano": "Ukázková data jsou pryč. Některé záznamy jsme nechali, protože mohou být vaše. Pokud je nechcete, smažte je ručně.",
       "sg.znovu_nepovedlo": "Nepovedlo se — zkusit znovu",
       "sg.napoveda": "Nápověda",
       "sg.napoveda.zpet": "Zpět do aplikace",
       "sg.napoveda.zasady": "Zásady zpracování údajů",
       "sg.napoveda.nahlasit": "Nahlásit chybu",
-      "sg.odchod.otazka": "Nepokračujete? Řekněte nám jedním klepnutím proč — pomůže nám to zlepšit.",
+      "sg.odchod.otazka": "Nepokračujete? Řekněte nám jedním klepnutím proč.",
       "sg.odchod.diky": "Děkujeme, pomůže nám to.",
       "sg.odchod.cena": "Je to drahé",
       "sg.odchod.malo_pouziti": "Málo jsem to používal(a)",
@@ -161,8 +156,7 @@
       "sg.odchod.chybi_funkce": "Něco mi chybělo",
       "sg.odchod.jiny_nastroj": "Mám jiný nástroj",
       "sg.odchod.jine": "Jiný důvod",
-      "sg.offline.text": "Nejde se spojit se serverem — nejspíš slabý signál nebo výpadek internetu. " +
-        "Data zůstávají uložená; až se spojení vrátí, načteme je znovu.",
+      "sg.offline.text": "Nejde se spojit se serverem. Data zůstávají uložená, po obnovení spojení je načteme.",
       "sg.offline.znovu": "Zkusit znovu",
       "sg.offline.zkousim": "Zkouším…",
       "sg.vcera": "Včera",
@@ -253,11 +247,7 @@
       "sg.hlaseni.offline": "The report could not be sent — are you connected to the internet?",
       "sg.dny": { one: "day", other: "days" },
       "sg.predplatit": "Subscribe",
-      "sg.predplatne": "Subscription",
-      "sg.pruh.vyprselo": "Your subscription has expired. Your data is still stored — you can download it, " +
-        "write to us or delete your account even now. You can carry on working once it is paid.",
-      "sg.pruh.zbyva": "Trial: {pocet} left{do}.",
-      "sg.pruh.do": " (until {datum})",
+      "sg.pruh.vyprselo": "Your subscription has expired. Your data is still stored and you can download it.",
       "sg.pruh.konci": "Your trial ends {kdy}.",
       "sg.dnes": "today",
       "sg.zitra": "tomorrow",
@@ -272,6 +262,7 @@
       "sg.video": "Video: how the app works",
       "sg.cena.oznameni": "The subscription price changes on {datum}. A period already paid stays as it is; if you do not agree with the change, you can end the subscription before then.",
       "sg.rozumim": "Got it",
+      "sg.zasady_u_emailu": "Privacy policy",
       "sg.pravni.oznameni": "Changing: {co}. The current wording applies until the change takes effect.",
       "sg.pravni.dokument": "{co} — new wording from {datum}: {zmena}",
       "sg.pravni.dokument_hned": "{co} — new wording in force since the publication of version {verze}: {zmena}",
@@ -296,18 +287,16 @@
       "sg.smazat_play.popis": "Deleting the account does not cancel the Google Play subscription — Google will keep charging for it. Please cancel it in Google Play:",
       "sg.smazat_play.odkaz": "Manage subscription in Google Play",
       "sg.smazat_play.ano": "Delete account anyway",
-      "sg.ukazka.pruh": "Your account holds sample data — made-up records that show the app at work. " +
-        "Once you enter your own, remove the sample.",
-      "sg.ukazka.odstranit": "Remove sample data",
+      "sg.ukazka.pruh": "Your account holds sample data.",
+      "sg.ukazka.odstranit": "Remove the sample",
       "sg.ukazka.odstranuji": "Removing…",
-      "sg.ukazka.ponechano": "The sample data is gone. A few records were kept — they changed since the sample " +
-        "was loaded, or we could not tell for sure that they are sample data. Delete them by hand if you do not want them.",
+      "sg.ukazka.ponechano": "The sample data is gone. We kept a few records because they may be yours. Delete them by hand if you do not want them.",
       "sg.znovu_nepovedlo": "That did not work — try again",
       "sg.napoveda": "Help",
       "sg.napoveda.zpet": "Back to the app",
       "sg.napoveda.zasady": "Privacy policy",
       "sg.napoveda.nahlasit": "Report a problem",
-      "sg.odchod.otazka": "Not carrying on? Tell us why with one tap — it helps us improve.",
+      "sg.odchod.otazka": "Not carrying on? Tell us why with one tap.",
       "sg.odchod.diky": "Thank you, that helps.",
       "sg.odchod.cena": "Too expensive",
       "sg.odchod.malo_pouziti": "I hardly used it",
@@ -315,8 +304,7 @@
       "sg.odchod.chybi_funkce": "Something was missing",
       "sg.odchod.jiny_nastroj": "I use another tool",
       "sg.odchod.jine": "Another reason",
-      "sg.offline.text": "Cannot reach the server — probably a weak signal or an internet outage. " +
-        "Your data stays stored; we will load it again once the connection is back.",
+      "sg.offline.text": "Cannot reach the server. Your data stays stored; we will load it once the connection is back.",
       "sg.offline.znovu": "Try again",
       "sg.offline.zkousim": "Trying…",
       "sg.vcera": "Yesterday",
@@ -383,9 +371,17 @@
       "sg.chyba.odstoupeni_ukazka": "Nothing is withdrawn from in the demo.",
     },
   };
-  // Formats per language. English follows British order (25 Oct 2026) —
-  // unambiguous for readers on both sides of the Atlantic.
-  var MISTNI = { cs: "cs-CZ", en: "en-GB" };
+  // The one list of languages is jazyky.json; this is its copy for the page,
+  // which cannot wait for a file before it draws (tests/test_jazyky_seznam.py
+  // holds the two equal). A language switched off there is no language here,
+  // whatever a page declares. Formats follow `mistni`; English in British
+  // order (25 Oct 2026) — unambiguous on both sides of the Atlantic.
+  var JAZYKY = {
+    cs: { nazev: "Čeština", mistni: "cs-CZ", stav: "vsude" },
+    en: { nazev: "English", mistni: "en-GB", stav: "vsude" },
+    pl: { nazev: "Polski", mistni: "pl-PL", stav: "vypnuto" },
+    de: { nazev: "Deutsch", mistni: "de-DE", stav: "vypnuto" },
+  };
   var MENY = ["CZK", "EUR", "USD"];
   // Europe pays in euros even outside the eurozone: a Pole or a Swiss
   // reads EUR more easily than USD, and the owner approves only three.
@@ -401,14 +397,33 @@
     return p === "sk" ? "cs" : p;
   }
 
+  function umiJazyk(j) {
+    return Boolean(TEXTY_SABLONY[j] && JAZYKY[j] && JAZYKY[j].stav !== "vypnuto");
+  }
+
+  // Where a text missing in the customer's language is looked for: English,
+  // then Czech. A question "is it English?" gave everyone else Czech, which
+  // a Pole or a German reads the least of all.
+  function retez(jaz) {
+    return jaz === "cs" ? ["cs"] : jaz === "en" ? ["en", "cs"] : [jaz, "en", "cs"];
+  }
+  // The same for what the page already has in Czech, or must not say in
+  // Czech to a foreigner at all.
+  function retezBezCestiny(jaz) {
+    return jaz === "cs" ? ["cs"] : retez(jaz).slice(0, -1);
+  }
+
   // Pure: what the product speaks, the ?jazyk= of the address, the hand
   // choice and the browser's list in → one language out.
   function vyberJazyk(nabidka, parametr, volba, prohlizec) {
-    var mozne = (nabidka || []).filter(function (j) { return TEXTY_SABLONY[j]; });
+    var mozne = (nabidka || []).filter(umiJazyk);
     if (mozne.indexOf("cs") < 0) mozne.unshift("cs");
     if (mozne.length === 1) return "cs";
     if (parametr && mozne.indexOf(parametr) >= 0) return parametr;
     if (volba && mozne.indexOf(volba) >= 0) return volba;
+    // Chosen by hand, but not on this page (the help has fewer languages), or
+    // switched off since: English, not whatever the browser says.
+    if (volba && JAZYKY[volba] && mozne.indexOf("en") >= 0) return "en";
     var seznam = prohlizec || [];
     for (var i = 0; i < seznam.length; i++) {
       var p = primarni(seznam[i]);
@@ -445,23 +460,30 @@
    * bilingual page); without it the generic sentence. */
   function chyba(data, zaloha) {
     var kod = data && typeof data.kod === "string" && /^[a-z0-9_]{1,40}$/.test(data.kod) ? data.kod : "";
-    if (kod && hledej(jazyk, "chyba." + kod) != null) return tr("chyba." + kod);
-    if (kod && hledej(jazyk, "sg.chyba." + kod) != null) return tr("sg.chyba." + kod);
+    var kde = kod ? retezBezCestiny(jazyk) : [];
+    for (var i = 0; i < kde.length; i++) {
+      if (hledej(kde[i], "chyba." + kod) != null) return tr("chyba." + kod, null, kde[i]);
+      if (hledej(kde[i], "sg.chyba." + kod) != null) return tr("sg.chyba." + kod, null, kde[i]);
+    }
     if (jazyk === "cs" && data && data.chyba) return String(data.chyba);
     return String(zaloha || tr("sg.chyba.obecna"));
   }
 
-  function tr(klic, promenne) {
+  // `od` (only inside this file): the language to start looking from.
+  function tr(klic, promenne, od) {
     promenne = promenne || {};
-    var hodnota = hledej(jazyk, klic);
-    // A missing English word shows Czech, not the key: CI catches the gap
-    // (kontrola_manifestu.py), the customer still reads a sentence.
-    if (hodnota == null) hodnota = hledej("cs", klic);
+    // A missing word shows the next language, not the key: CI catches the gap
+    // (kontrola_jazyku.py), the customer still reads a sentence.
+    var kde = retez(od || jazyk);
+    var hodnota = null;
+    for (var i = 0; i < kde.length && hodnota == null; i++) hodnota = hledej(kde[i], klic);
     if (hodnota == null) return String(klic);
+    var slovo = kde[i - 1];
     if (typeof hodnota === "object") {
       var n = Number(promenne.n);
       var tvar = "other";
-      try { tvar = new Intl.PluralRules(MISTNI[jazyk] || jazyk).select(isFinite(n) ? n : 0); } catch (e) { /* old engine */ }
+      // The forms are those of the language the word was found in.
+      try { tvar = new Intl.PluralRules(JAZYKY[slovo] ? JAZYKY[slovo].mistni : slovo).select(isFinite(n) ? n : 0); } catch (e) { /* old engine */ }
       hodnota = hodnota[tvar] != null ? hodnota[tvar] : hodnota.other;
     }
     return String(hodnota).replace(/\{(\w+)\}/g, function (cele, jmeno) {
@@ -546,6 +568,9 @@
   }
   /* jazyk:konec */
 
+  var znackaStranky = doc.querySelector('meta[name="simtegen-jazyk-stranky"]');
+  var jazykStranky = znackaStranky ? znackaStranky.getAttribute("content") : null;
+
   function prijmiJazyk() {
     var meta = doc.querySelector('meta[name="simtegen-jazyky"]');
     produktJazyky = meta ? (meta.getAttribute("content") || "").split(/[\s,]+/).filter(Boolean) : ["cs"];
@@ -553,7 +578,16 @@
     try { parametr = new URLSearchParams(location.search).get("jazyk"); } catch (e) { /* old engine */ }
     // Web firmy (firemni_web.py): jazyk určuje stránka, ne prohlížeč ani uložená volba.
     jazyk = doc.documentElement.lang === "en" ? "en" : "cs";
+    // A language page (vykresli_seo.py: /en) is written in one language: the
+    // bars and the report form follow the page, not the visitor's browser.
+    if (jazykStranky) {
+      produktJazyky = [jazykStranky];
+      jazyk = jazykStranky;
+    }
     doc.documentElement.setAttribute("lang", jazyk);
+    // The app's own language for the stylesheet (the help's blocks): `lang`
+    // is rewritten by a browser that translates the page.
+    doc.documentElement.toggleAttribute("data-bez-cestiny", jazyk !== "cs");
   }
 
   function nactiVolbu() {
@@ -591,15 +625,18 @@
   var ATRIBUTY_T = ["placeholder", "aria-label", "title", "alt", "content"];
   function preloz(koren) {
     if (!koren || !koren.querySelectorAll) return;
+    // Czech is on the page already; the dictionary's Czech is not put over it.
+    var kde = retezBezCestiny(jazyk);
+    var ma = function (klic) { return kde.some(function (j) { return hledej(j, klic) != null; }); };
     var vyber = "[data-t]," + ATRIBUTY_T.map(function (a) { return "[data-t-" + a + "]"; }).join(",");
     var prvky = Array.prototype.slice.call(koren.querySelectorAll(vyber));
     if (koren.matches && koren.matches(vyber)) prvky.unshift(koren);
     prvky.forEach(function (el) {
       var klic = el.getAttribute("data-t");
-      if (klic && hledej(jazyk, klic) != null) vlozText(el, tr(klic));
+      if (klic && ma(klic)) vlozText(el, tr(klic));
       ATRIBUTY_T.forEach(function (a) {
         var k = el.getAttribute("data-t-" + a);
-        if (k && hledej(jazyk, k) != null) el.setAttribute(a, tr(k));
+        if (k && ma(k)) el.setAttribute(a, tr(k));
       });
     });
   }
@@ -612,13 +649,22 @@
   // template has a hand-made Czech policy and nothing else. Read, not just
   // asked for: Cloudflare Pages answers a missing page with index.html and
   // 200, so only the generator's own header and lang="en" prove it.
-  var PRAVNI_EN = { "zasady.html": "privacy.html", "podminky.html": "terms.html" };
+  // A document the customer's language does not have is linked in English.
+  var PRAVNI_STRANKY = { en: { "zasady.html": "privacy.html", "podminky.html": "terms.html" } };
+  function pravniStranka(soubor) {
+    var kde = retezBezCestiny(jazyk);
+    for (var i = 0; i < kde.length; i++) {
+      var stranky = PRAVNI_STRANKY[kde[i]];
+      if (stranky && stranky[soubor]) return stranky[soubor];
+    }
+    return "";
+  }
   var pravniEnExistuje = null;
   function pravniVJazyce(koren) {
-    if (jazyk !== "en" || produktJazyky.indexOf("en") < 0 || !koren || !koren.querySelectorAll) return;
+    if (jazyk === "cs" || produktJazyky.indexOf("en") < 0 || !koren || !koren.querySelectorAll) return;
     var odkazy = Array.prototype.filter.call(koren.querySelectorAll("a[href]"), function (a) {
       var h = a.getAttribute("href") || "";
-      return Boolean(PRAVNI_EN[h.charAt(0) === "/" ? h.slice(1) : h]);
+      return Boolean(pravniStranka(h.charAt(0) === "/" ? h.slice(1) : h));
     });
     if (!odkazy.length) return;
     if (!pravniEnExistuje) {
@@ -632,9 +678,30 @@
       odkazy.forEach(function (a) {
         var h = a.getAttribute("href") || "";
         var lomitko = h.charAt(0) === "/" ? "/" : "";
-        a.setAttribute("href", lomitko + PRAVNI_EN[h.slice(lomitko.length)]);
+        // Asked twice for one link (a link inside a node added with it), the
+        // second answer finds it translated already.
+        var cizi = pravniStranka(h.slice(lomitko.length));
+        if (cizi) a.setAttribute("href", lomitko + cizi);
       });
     });
+  }
+
+  // The policy right at the field where a newcomer types an e-mail: the
+  // sign-up's steps are counted from there, and the lawyer's condition
+  // (29. 12. 2026) is that the link is seen before the address is entered.
+  // Every product has it in the footer, but on a phone that is a screen
+  // below the field. Added here, so that it reaches a live product in the
+  // same refresh as the counting (functions/api/_middleware.js). `email` is
+  // the id of the login field in the template and in every product.
+  function zasadyUEmailu(koren) {
+    var email = koren.querySelector && koren.querySelector('input#email[type="email"]');
+    if (!email || (email.parentNode.querySelector('a[href$="zasady.html"], a[href$="privacy.html"]'))) return;
+    var radek = prvek("span", "napoveda sg-zasady");
+    var odkaz = prvek("a", "", tr("sg.zasady_u_emailu"));
+    odkaz.setAttribute("href", "zasady.html");
+    radek.appendChild(odkaz);
+    email.parentNode.insertBefore(radek, email.nextSibling);
+    pravniVJazyce(radek);
   }
 
   function nastavJazyk(j) {
@@ -646,16 +713,15 @@
     } catch (e) { location.reload(); }
   }
 
-  /* Language names in their own language: someone who cannot read the
-   * current one must still find theirs. */
-  var NAZVY_JAZYKU = { cs: "Čeština", en: "English" };
+  // Language names in their own language (JAZYKY): someone who cannot read
+  // the current one must still find theirs.
   // The language is the device's; changing it by hand is one settings row
   // ("Jazyk · Čeština ▾"), the way phone apps do it. Until 12. 11. 2026 it
   // was a pair of big buttons in every footer and in the account, and the
   // owner said no app looks like that. A slot left in a footer by an older
   // product draws nothing — the account keeps the row.
   function prepinacJazyka(slot) {
-    var mozne = produktJazyky.filter(function (j) { return TEXTY_SABLONY[j]; });
+    var mozne = produktJazyky.filter(umiJazyk);
     if (mozne.indexOf("cs") < 0) mozne.unshift("cs");
     if (mozne.length < 2 || slot.querySelector(".sg-jazyk")) return;
     if (slot.closest && slot.closest("footer, .paticka")) return;
@@ -663,7 +729,7 @@
     radek.appendChild(prvek("span", "sg-jazyk-popisek", tr("sg.jazyk")));
     var volba = prvek("select", "sg-jazyk-volba");
     mozne.forEach(function (j) {
-      var o = prvek("option", "", NAZVY_JAZYKU[j] || j);
+      var o = prvek("option", "", JAZYKY[j].nazev);
       o.value = j;
       o.setAttribute("lang", j);
       if (j === jazyk) o.selected = true;
@@ -740,7 +806,8 @@
   function jednotka(polozka) {
     var j = polozka && polozka.jednotka;
     if (!j || typeof j === "string") return j || "";
-    return j[jazyk] || j.cs || "";
+    var kde = retez(jazyk).filter(function (x) { return j[x]; });
+    return kde.length ? j[kde[0]] : "";
   }
 
   /* The AI helper's limit beside the price: the terms say the price list
@@ -823,6 +890,7 @@
     preloz(doc.body);
     preloz(doc.head);
     pravniVJazyce(doc.body);
+    zasadyUEmailu(doc.body);
     Array.prototype.forEach.call(doc.querySelectorAll("[data-prepinac-jazyka]"), prepinacJazyka);
     Array.prototype.forEach.call(doc.querySelectorAll("[data-vyrobce]"), vyrobce);
     vyrobceDoPaticky(doc);
@@ -835,6 +903,7 @@
             if (u.nodeType !== 1) return;
             preloz(u);
             pravniVJazyce(u);
+            zasadyUEmailu(u);
             if (u.matches && u.matches("[data-prepinac-jazyka]")) prepinacJazyka(u);
             if (u.matches && u.matches("[data-vyrobce]")) vyrobce(u);
             vyrobceDoPaticky(u);
@@ -1317,10 +1386,9 @@
   }, true);
 
   /* ── Zkušební období a ukázková data ───────────────────────────────
-   * Pruh nad obsahem: kolik zbývá ze zkušebního období, v posledních
-   * 7 dnech a po vypršení výrazněji a s tlačítkem „Předplatit“, které
-   * otevře platbu tak, jak ji produkt má — v prohlížeči fakturační
-   * objednávku, v aplikaci z Google Play nákup přes Google Play (styl.css
+   * Pruh nad obsahem v posledních 7 dnech zkušebního období a po vypršení,
+   * s tlačítkem „Předplatit“, které otevře platbu tak, jak ji produkt má —
+   * v prohlížeči fakturační objednávku, v aplikaci z Google Play nákup přes Google Play (styl.css
    * a play.js tam objednávku schovávají; tady se jen vybere první viditelný
    * cíl, takže pravidla Google Play platí i pro pruh). Odkaz z upomínky
    * (?platba) otevře totéž po načtení.
@@ -1349,6 +1417,12 @@
     return d.getDate() + ". " + (d.getMonth() + 1) + ".";
   }
 
+  // Opens every closed <details> the element sits in: a row of the account
+  // signpost or „Další údaje“ must not hide what the page wants to show.
+  function rozbal(el) {
+    for (var d = el.closest("details"); d; d = d.parentElement && d.parentElement.closest("details")) d.open = true;
+  }
+
   // Hidden by the product or by the Google Play rule — but an inactive
   // screen does not count: ukaz() opens it.
   function viditelny(el) {
@@ -1366,18 +1440,44 @@
       vlastni.click();
       return;
     }
-    var cil = null;
-    var vyber = ["[data-objednavka]", "[data-predplatne-play]", "#predplatne-karta"];
-    for (var i = 0; i < vyber.length && !cil; i++) {
-      cil = Array.prototype.filter.call(doc.querySelectorAll(vyber[i]), viditelny)[0] || null;
+    var mista = [];
+    ["[data-objednavka]", "[data-predplatne-play]", "#predplatne-karta"].forEach(function (v) {
+      mista = mista.concat(Array.prototype.slice.call(doc.querySelectorAll(v)));
+    });
+    var cil = mista.filter(viditelny)[0];
+    if (cil) {
+      otevriObrazovku(cil);
+      naPlatbu(cil);
+      return;
     }
-    if (!cil) return;
-    var obrazovka = cil.closest(".obrazovka");
-    if (obrazovka && !obrazovka.classList.contains("aktivni") && typeof window.ukaz === "function") {
-      try { window.ukaz(obrazovka.id); } catch (e) { /* the product's router: best effort */ }
-    }
+    // A product may keep its account hidden until the screen is first opened
+    // (Kusovník): from any other screen the button did nothing at all. Open
+    // the screen and wait for the place to appear; when it stays hidden
+    // (ordering not open yet), the customer is at least on the account.
+    cil = mista.filter(function (e) {
+      var o = e.closest(".obrazovka");
+      return o && !o.classList.contains("aktivni");
+    })[0];
+    if (!cil || !otevriObrazovku(cil)) return;
+    var pokusu = 30;
+    (function cekej() {
+      var ted = mista.filter(viditelny)[0];
+      if (ted) naPlatbu(ted);
+      else if (--pokusu) setTimeout(cekej, 100);
+    })();
+  }
+
+  function otevriObrazovku(el) {
+    var obrazovka = el.closest(".obrazovka");
+    if (!obrazovka || obrazovka.classList.contains("aktivni") || typeof window.ukaz !== "function") return false;
+    try { window.ukaz(obrazovka.id); } catch (e) { return false; /* the product's router: best effort */ }
+    return true;
+  }
+
+  function naPlatbu(cil) {
     setTimeout(function () {
       var karta = cil.closest(".karta") || cil;
+      rozbal(karta);
       karta.style.scrollMarginTop = "6rem";  // clear of the sticky header
       // A jump, not a glide: a smooth scroll is cancelled by any layout the
       // product still does, and needs no reduced-motion exception.
@@ -1436,12 +1536,18 @@
         var t = new Date();
         var dnes = t.getFullYear() + "-" + ("0" + (t.getMonth() + 1)).slice(-2) + "-" + ("0" + t.getDate()).slice(-2);
         var stranka = /^[a-z][a-z-]*(-\d+(\.\d+)+)?\.html$/;
-        var en = jazyk === "en";
         // ZMENA_MAX: the same as vykresli_zasady._ZMENA_MAX and Upominky.
         var ZMENA_MAX = 800;
         var shrnuti = function (x) {
-          var s = x && x.zmena && typeof x.zmena === "object" ? x.zmena[en ? "en" : "cs"] : "";
+          var z = x && x.zmena && typeof x.zmena === "object" ? x.zmena : {};
+          var s = retezBezCestiny(jazyk).map(function (j) { return z[j]; }).filter(Boolean)[0];
           return typeof s === "string" && s.trim() && s.length <= ZMENA_MAX ? s.trim() : "";
+        };
+        // "stranka" or "predchozi" in the first language that has the page.
+        var adresa = function (x, co) {
+          var a = retezBezCestiny(jazyk).map(function (j) { return j === "cs" ? "" : x[co + "_" + j]; })
+            .filter(function (s) { return stranka.test(String(s || "")); })[0];
+          return a || x[co];
         };
         var den = /^\d{4}-\d{2}-\d{2}$/;
         var hned = function (x) {
@@ -1460,13 +1566,13 @@
         // One column, each document a block with its own links: side by side
         // (flex-wrap) the links of one document ended up beside the summary
         // of the other on a tablet (the review of GateLog's build 32).
-        // On a phone (styl.css, 767 px) it starts folded: the whole notice
-        // covered the screen at every load until its day, for weeks, since
-        // "Rozumím" is not stored (the owner, 27. 12. 2026). Folded it still
-        // says what the terms promise — which document, from when, both
-        // wordings one tap away, and word for word the right to terminate;
-        // the summaries and the full header wait for "Zobrazit celé".
-        // Wider screens never see the short form.
+        // It starts folded: the whole notice covered the phone's screen at
+        // every load until its day, for weeks, since "Rozumím" is not stored
+        // (the owner, 27. 12. 2026), and pushed the work down on a computer
+        // (29. 12. 2026). Folded it still says what the terms promise —
+        // which document, from when, both wordings one tap away, and word for
+        // word the right to terminate; the summaries and the full header wait
+        // for "Zobrazit celé".
         var p = prvek("div", "sg-pruh sg-pruh--zmena sg-pruh--dokumenty sg-pruh--sbaleno");
         p.setAttribute("role", "status");
         var hlava = prvek("div", "sg-pruh-hlava");
@@ -1494,8 +1600,8 @@
         p.appendChild(kratce);
         p.appendChild(hlava);
         zmeny.forEach(function (x) {
-          var nove = en && stranka.test(String(x.stranka_en || "")) ? x.stranka_en : x.stranka;
-          var drive = en && stranka.test(String(x.predchozi_en || "")) ? x.predchozi_en : x.predchozi;
+          var nove = adresa(x, "stranka");
+          var drive = adresa(x, "predchozi");
           var nazev = tr("sg.pravni." + x.dokument);
           var blok = prvek("div", "sg-pruh-dokument");
           blok.appendChild(prvek("p", "sg-pruh-text sg-pruh-shrnuti", tr(hned(x) ? "sg.pravni.dokument_hned" : "sg.pravni.dokument", {
@@ -1569,11 +1675,9 @@
     if (p.stav !== "zkusebni") return null;
     var konec = Number(p.zkusebni_do || p.plati_do) || 0;
     var zbyva = Number(p.dni_zbyva) || 0;
-    if (zbyva > 7) {
-      return { trida: "", akce: tr("sg.predplatne"),
-               text: tr("sg.pruh.zbyva", { pocet: dny(zbyva),
-                                           "do": konec ? tr("sg.pruh.do", { datum: datumKratce(konec) }) : "" }) };
-    }
+    // More than a week left is not news (design v5): the days are on the
+    // account's subscription row, the bar comes when there is something to do.
+    if (zbyva > 7) return null;
     var kdy;
     if (konec) {
       // Calendar days, not 24-hour blocks: "zítra" must mean tomorrow.
@@ -1750,6 +1854,10 @@
 
   function mistoOdstoupeni() {
     var karta = doc.getElementById("predplatne-karta");
+    // On the signpost account the card stands under the rows, not inside a
+    // closed one: the function has to be in sight for the whole 14 days.
+    var rozcestnik = karta && karta.closest(".rozcestnik");
+    if (rozcestnik) return { po: rozcestnik };
     if (karta && !karta.closest("[data-objednavka]")) return { po: karta };
     var play = Array.prototype.filter.call(doc.querySelectorAll("[data-predplatne-play]"), function (el) {
       return !el.closest("[data-objednavka]");
@@ -1791,7 +1899,7 @@
       text: tr("sg.odstoupeni.nadpis"),
       popis: [[tr("sg.odstoupeni.prohlaseni", { smlouva: s.popis })],
         [tr("sg.odstoupeni.potvrzeni_na", { email: email })],
-        [tr("sg.odstoupeni.vice"), { text: tr("sg.odstoupeni.podminky"), href: jazyk === "en" ? "terms.html" : "podminky.html" }, "."]],
+        [tr("sg.odstoupeni.vice"), { text: tr("sg.odstoupeni.podminky"), href: jazyk === "cs" ? "podminky.html" : pravniStranka("podminky.html") }, "."]],
       pole: { popisek: tr("sg.odstoupeni.jmeno") },
       ano: tr("sg.odstoupeni.potvrdit"),
     }).then(function (jmeno) {
@@ -1857,6 +1965,7 @@
       if (obrazovka && !obrazovka.classList.contains("aktivni") && typeof window.ukaz === "function") {
         try { window.ukaz(obrazovka.id); } catch (e) { /* the product's router: best effort */ }
       }
+      rozbal(karta);
       karta.style.scrollMarginTop = "6rem";
       karta.scrollIntoView({ block: "start" });
       karta.setAttribute("tabindex", "-1");
@@ -2500,6 +2609,9 @@
   if (window.fetch) {
     var fetchPuvodni = window.fetch;
     window.fetch = function (vstup, volby) {
+      if (uzZapocten(vstup, volby)) {
+        return Promise.resolve(new Response('{"ok":true}', { headers: { "Content-Type": "application/json" } }));
+      }
       var odpoved = fetchPuvodni.apply(window, arguments);
       try {
         var adresa = new URL(typeof vstup === "string" ? vstup : (vstup && vstup.url) || String(vstup), location.href);
@@ -2515,6 +2627,60 @@
       return odpoved;
     };
   }
+
+  // One person, one visit: a language page counts its visitor itself
+  // (zapoctiStranku), and the app opened from there would report the same
+  // person's landing view again — from the product's own code, which the
+  // template never touches. Known only by where the browser came from —
+  // the address of a language page that did send its visit carries POCTENO;
+  // someone faster than that is counted by the app. Nothing is stored.
+  var POCTENO = "pocteno";
+  function uzZapocten(vstup, volby) {
+    try {
+      if (jazykStranky || !doc.referrer) return false;
+      var odkud = new URL(doc.referrer);
+      if (odkud.origin !== location.origin || !/^\/[a-z]{2}(\.html)?$/.test(odkud.pathname)
+          || odkud.searchParams.get(POCTENO) !== "1") return false;
+      var metoda = String((volby && volby.method) || (vstup && vstup.method) || "GET").toUpperCase();
+      var adresa = new URL(typeof vstup === "string" ? vstup : (vstup && vstup.url) || String(vstup), location.href);
+      return metoda === "POST" && adresa.origin === location.origin && adresa.pathname === "/api/navsteva";
+    } catch (e) { return false; }
+  }
+
+  // A language page: the label the visitor came with goes on into the app
+  // (the account is counted under it), and the visit is counted the way a
+  // product counts its landing screen — signed out only, once a load. The
+  // server reads the label from the address (Referer); a visitor without
+  // one gets the page's own, so those who came straight to /en show apart.
+  function oznacStranku(pocteno) {
+    var url = new URL(location.href);
+    if (pocteno) url.searchParams.set(POCTENO, "1"); else url.searchParams.delete(POCTENO);
+    if (url.href !== location.href) history.replaceState(history.state, "", url.href);
+  }
+
+  function zapoctiStranku() {
+    oznacStranku(false);  // a copied address with the mark is a new visit
+    var stitky = new URLSearchParams();
+    var zde = new URLSearchParams(location.search);
+    ["utm_source", "utm_campaign"].forEach(function (k) { if (zde.get(k)) stitky.set(k, zde.get(k)); });
+    if (!stitky.get("utm_source")) stitky.set("utm_source", "stranka-" + jazykStranky);
+    Array.prototype.forEach.call(doc.querySelectorAll("a[data-do-aplikace]"), function (a) {
+      var url = new URL(a.getAttribute("href"), location.href);
+      url.searchParams.delete("utm_source");
+      stitky.forEach(function (hodnota, k) { url.searchParams.set(k, hodnota); });
+      a.setAttribute("href", url.pathname + url.search);
+    });
+    kdoJsem().then(function (k) {
+      if (k.stav !== "odhlasen") return;
+      fetch("/api/navsteva", { method: "POST", headers: { "Content-Type": "application/json" },
+                               referrer: location.pathname + "?" + stitky.toString(),
+                               keepalive: true,  // sent even when the click leaves at once
+                               body: JSON.stringify({ stranka: "uvod" }) })
+        .catch(function () { /* not counted, nothing lost */ });
+      oznacStranku(true);
+    });
+  }
+  if (jazykStranky) doc.addEventListener("DOMContentLoaded", zapoctiStranku);
 
   // Google's page where a subscription is cancelled (in the Play app it
   // opens the store) — the same address as smazat.js PLAY_PREDPLATNE, the
@@ -2657,6 +2823,8 @@
       if (!doKonceptu(el)) return;
       var klic = el.type === "checkbox" && el.value && el.value !== "on" ? el.name + "=" + el.value : el.name;
       if (!(klic in ulozeno.data)) return;
+      // Something filled in under „Další údaje“ comes back in sight.
+      if (el.type !== "radio" && ulozeno.data[klic] !== (el.type === "checkbox" ? el.checked : el.value)) rozbal(el);
       if (el.type === "checkbox") el.checked = !!ulozeno.data[klic];
       else if (el.type === "radio") el.checked = ulozeno.data[klic] === el.value;
       else el.value = ulozeno.data[klic];
@@ -2690,6 +2858,7 @@
         if (!zkontrolujPole(pole) && !prvniChybne) prvniChybne = pole;
       });
       if (prvniChybne) {
+        rozbal(prvniChybne);
         prvniChybne.focus();
         if (prvniChybne.scrollIntoView) prvniChybne.scrollIntoView({ block: "center" });
       }
@@ -2731,6 +2900,7 @@
         if (!pole || !pole.setCustomValidity) return false;
         pole.setCustomValidity(text);
         ukazChybu(pole, text);
+        rozbal(pole);
         pole.focus();
         return true;
       },
@@ -2803,7 +2973,7 @@
 
   window.SimteGen = { kdoJsem: kdoJsem, offline: offline, spojeno: spojeno, tisk: tisk,
     cislo: cislo, kc: kc, datum: datum, rozmer: rozmer, pocet: pocet, cena: cena,
-    t: tr, chyba: chyba, jazyk: function () { return jazyk; }, jazyky: function () { return produktJazyky.slice(); },
+    t: function (klic, promenne) { return tr(klic, promenne); }, chyba: chyba, jazyk: function () { return jazyk; }, jazyky: function () { return produktJazyky.slice(); },
     slovnik: slovnik, preloz: preloz, nastavJazyk: nastavJazyk,
     cenik: cenik, mena: function () { return menaTed; }, nastavMenu: nastavMenu,
     potvrd: potvrd, potvrdOdkazy: true, zeptej: zeptej, vratitelne: vratitelne, doporucit: doporucit, formular: formular,
